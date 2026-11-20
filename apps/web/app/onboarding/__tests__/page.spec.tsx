@@ -656,17 +656,36 @@ describe('Onboarding · paso 1 (identidad)', () => {
     expect(guardarColegioOnboarding).not.toHaveBeenCalled();
   });
 
-  it('«Guardar y salir» guarda el paso 1 y sale al dashboard', async () => {
+  it('«Guardar y salir» guarda el paso 1 y cierra la sesión (el panel rebota al asistente)', async () => {
     vi.mocked(getOnboarding).mockResolvedValue(estado(1));
     vi.mocked(guardarColegioOnboarding).mockResolvedValue(estado(1));
     vi.mocked(guardarPasoOnboarding).mockResolvedValue(estado(1));
+    vi.mocked(cerrarSesion).mockResolvedValue({ cerrada: true });
     renderPagina();
 
     await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
 
     await waitFor(() => expect(guardarColegioOnboarding).toHaveBeenCalledTimes(1));
-    expect(mockPush).toHaveBeenCalledWith('/dashboard');
+    // `GuardiaAcceso` manda de vuelta a /onboarding mientras no esté completado:
+    // por eso «salir» es cerrar la sesión, no ir al panel.
+    await waitFor(() => expect(cerrarSesion).toHaveBeenCalledTimes(1));
+    expect(mockPush).toHaveBeenCalledWith('/login');
+    expect(mockPush).not.toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('«Guardar y salir» con el onboarding ya cerrado sí va al panel', async () => {
+    const cerrado = { ...estado(1), completado: true };
+    vi.mocked(getOnboarding).mockResolvedValue(cerrado);
+    vi.mocked(guardarColegioOnboarding).mockResolvedValue(cerrado);
+    vi.mocked(guardarPasoOnboarding).mockResolvedValue(cerrado);
+    renderPagina();
+
+    await screen.findByLabelText('Nombre');
+    await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
+    expect(cerrarSesion).not.toHaveBeenCalled();
   });
 
   it('«Guardar y salir» con errores ofrece cerrar la sesión en vez de atrapar al admin', async () => {
@@ -918,19 +937,21 @@ describe('Onboarding · paso 1 (identidad)', () => {
     expect(inicios[0]!.value.startsWith(String(ANIO + 1))).toBe(true);
   });
 
-  it('«Guardar y salir» en el paso 2 guarda la sede', async () => {
+  it('«Guardar y salir» en el paso 3 guarda la sede y cierra la sesión', async () => {
     const datos = estado(3);
     datos.sedes[0]!.jornadas = ['MANANA'];
     vi.mocked(getOnboarding).mockResolvedValue(datos);
     vi.mocked(guardarSedeOnboarding).mockResolvedValue(estado(3));
     vi.mocked(guardarPasoOnboarding).mockResolvedValue(estado(3));
+    vi.mocked(cerrarSesion).mockResolvedValue({ cerrada: true });
     renderPagina();
 
     await screen.findByRole('heading', { name: 'Sedes y jornadas', level: 1 });
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
 
     await waitFor(() => expect(guardarSedeOnboarding).toHaveBeenCalledTimes(1));
-    expect(mockPush).toHaveBeenCalledWith('/dashboard');
+    await waitFor(() => expect(cerrarSesion).toHaveBeenCalledTimes(1));
+    expect(mockPush).toHaveBeenCalledWith('/login');
   });
 
   it('rechaza nombre corto, departamento vacío y municipio sin elegir', async () => {

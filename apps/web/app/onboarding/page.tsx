@@ -1315,6 +1315,23 @@ export default function OnboardingPage() {
   }
 
   /**
+   * Cerrar sesión de verdad: la cookie se invalida en la API y la caché de la
+   * sesión se tira antes de volver al login. Lo usan la bienvenida, el aviso de
+   * salida y «Guardar y salir» mientras el onboarding siga abierto.
+   */
+  async function salirDeLaCuenta(): Promise<void> {
+    setSalida(null);
+    setGuardando(true);
+    try {
+      await cerrarSesion();
+    } catch {
+      // La cookie pudo haber expirado ya: igual volvemos al login.
+    }
+    qc.removeQueries({ queryKey: SESION_KEY });
+    router.push('/login');
+  }
+
+  /**
    * «Guardar y salir»: guarda el paso actual si está completo y, si no, ofrece
    * cerrar la sesión igual. Antes un paso a medias atrapaba al admin (avisaba
    * «revisa los campos marcados» y no salía), y en el paso 1 sin código DANE ya
@@ -1371,7 +1388,14 @@ export default function OnboardingPage() {
         });
       }
       qc.setQueryData(['onboarding'], await guardarPasoOnboarding(paso));
-      router.push('/dashboard');
+      // `GuardiaAcceso` devuelve al asistente mientras el onboarding no esté
+      // cerrado, así que enviar a /dashboard no sacaba de aquí: la sesión se
+      // cierra y el admin vuelve por donde iba cuando entre otra vez.
+      if (data?.completado === true) {
+        router.push('/dashboard');
+        return;
+      }
+      await salirDeLaCuenta();
     } catch (e) {
       // Un rechazo de validación de la API tampoco puede dejar al admin atrapado.
       if (e instanceof ApiError && (e.status === 400 || e.status === 422)) {
@@ -1387,23 +1411,6 @@ export default function OnboardingPage() {
   /** Cierra el aviso de salida sin mover al admin de donde está. */
   function seguirAqui(): void {
     setSalida(null);
-  }
-
-  /**
-   * Cerrar sesión de verdad: la cookie se invalida en la API y la caché de la
-   * sesión se tira antes de volver al login. Lo usan la bienvenida y el aviso de
-   * salida del paso 1.
-   */
-  async function salirDeLaCuenta(): Promise<void> {
-    setSalida(null);
-    setGuardando(true);
-    try {
-      await cerrarSesion();
-    } catch {
-      // La cookie pudo haber expirado ya: igual volvemos al login.
-    }
-    qc.removeQueries({ queryKey: SESION_KEY });
-    router.push('/login');
   }
 
   /** Vuelve un paso sin guardar: guardan el CTA, el gesto y las flechas. */
