@@ -77,7 +77,17 @@ export { sufijoDeUsuario } from './codigo';
  */
 export const LoginRequestSchema = z.object({
   usuario: UsuarioSchema,
-  password: z.string().min(8, 'Mínimo 8 caracteres').max(200),
+  /**
+   * En el LOGIN solo se exige que venga. El mínimo de 8 caracteres es la
+   * política de creación y cambio de contraseña (`CambioPasswordSchema`), y
+   * aplicarla aquí dejaba fuera a cualquier cuenta con una clave más corta
+   * —importadas o anteriores a la regla—: la API respondía 400 y el usuario no
+   * podía entrar nunca. Quién decide si la clave es correcta es bcrypt; el
+   * esquema solo tiene que evitar valores vacíos o absurdos.
+   * Nótese que `CambioPasswordSchema.passwordActual` ya era `min(1)`: la misma
+   * clave se aceptaba al cambiarla y se rechazaba al entrar.
+   */
+  password: z.string().min(1, 'Escribe tu contraseña').max(200),
   rememberMe: z.boolean().default(false),
   /** Pista del enlace (`?codigo=`): se usa si el identificador no trae sufijo. */
   codigo: CodigoColegioSchema.optional(),

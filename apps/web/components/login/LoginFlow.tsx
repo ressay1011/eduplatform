@@ -129,12 +129,9 @@ export function LoginFlow() {
         setErrorPassword('Ingresa tu contraseña.');
         return;
       }
-      // La política del API exige 8+ caracteres: validarlo aquí evita un 400
-      // de validación (y el ruido de "Failed to load resource" en consola).
-      if (password.length < 8) {
-        setErrorPassword('La contraseña debe tener al menos 8 caracteres.');
-        return;
-      }
+      // Aquí no se valida longitud: el mínimo de 8 es la política de creación y
+      // una cuenta con una clave más corta (importada) también tiene que poder
+      // entrar. Quien decide es la API, que compara con bcrypt.
       setEnviando(true);
       setBanner(null);
       setAvisoRecuperacion(false);

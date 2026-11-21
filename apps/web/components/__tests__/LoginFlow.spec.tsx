@@ -243,17 +243,24 @@ describe('LoginFlow', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it('contraseña de menos de 8 caracteres → valida en el cliente (sin 400 de la API)', async () => {
+  it('una contraseña corta se manda igual: la política de 8 no es del login', async () => {
+    vi.mocked(iniciarSesion).mockRejectedValue(
+      new ApiError(401, 'INVALID_CREDENTIALS', 'Usuario o contraseña incorrectos'),
+    );
     renderFlow();
     await identificar(EMAIL);
 
     await userEvent.type(screen.getByLabelText(/^contraseña/i), 'corta');
     await userEvent.click(screen.getByRole('button', { name: /ingresar/i }));
 
-    expect(
-      await screen.findByText('La contraseña debe tener al menos 8 caracteres.'),
-    ).toBeInTheDocument();
-    expect(vi.mocked(iniciarSesion)).not.toHaveBeenCalled();
+    // Antes el cliente la frenaba con «al menos 8 caracteres» y una cuenta
+    // importada con clave corta no podía entrar nunca.
+    await waitFor(() =>
+      expect(vi.mocked(iniciarSesion)).toHaveBeenCalledWith(
+        expect.objectContaining({ password: 'corta' }),
+      ),
+    );
+    expect(await screen.findByText('Usuario o contraseña incorrectos.')).toBeInTheDocument();
   });
 
   it('cuenta bloqueada (423) → muestra la tarjeta de bloqueo', async () => {

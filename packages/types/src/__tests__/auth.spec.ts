@@ -41,8 +41,15 @@ describe('LoginRequestSchema', () => {
     expect(sufijoDeUsuario('admin@juanaArias')).toBe('juanaarias');
   });
 
-  it('rechaza contraseña de menos de 8 caracteres', () => {
+  it('acepta una contraseña corta: el mínimo de 8 es de creación, no de login', () => {
+    // Una cuenta importada con clave corta tiene que poder entrar; si no, queda
+    // fuera para siempre (la API respondía 400 antes de comparar la clave).
     const r = LoginRequestSchema.safeParse({ usuario: 'admin@juana', password: 'corta' });
+    expect(r.success).toBe(true);
+  });
+
+  it('rechaza la contraseña vacía', () => {
+    const r = LoginRequestSchema.safeParse({ usuario: 'admin@juana', password: '' });
     expect(r.success).toBe(false);
   });
 });
