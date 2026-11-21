@@ -669,6 +669,8 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+    // El botón ya no guarda de una: pide confirmación.
+    await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
 
     await waitFor(() => expect(guardarColegioOnboarding).toHaveBeenCalledTimes(1));
     // `GuardiaAcceso` manda de vuelta a /onboarding mientras no esté completado:
@@ -676,6 +678,27 @@ describe('Onboarding · paso 1 (identidad)', () => {
     await waitFor(() => expect(cerrarSesion).toHaveBeenCalledTimes(1));
     expect(mockPush).toHaveBeenCalledWith('/login');
     expect(mockPush).not.toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('«Guardar y salir» pregunta antes de guardar, y «Seguir aquí» no cierra nada', async () => {
+    vi.mocked(getOnboarding).mockResolvedValue(estado(1));
+    vi.mocked(cerrarSesion).mockResolvedValue({ cerrada: true });
+    renderPagina();
+
+    await screen.findByLabelText('Nombre');
+    await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+
+    // El diálogo dice qué va a pasar y nada se manda hasta confirmar.
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('¿Guardar y salir?')).toBeInTheDocument();
+    expect(screen.getByText(/Se guardan los datos del colegio/)).toBeInTheDocument();
+    expect(guardarColegioOnboarding).not.toHaveBeenCalled();
+    expect(cerrarSesion).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: /seguir aquí/i }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(guardarColegioOnboarding).not.toHaveBeenCalled();
+    expect(cerrarSesion).not.toHaveBeenCalled();
   });
 
   it('«Guardar y salir» con el onboarding ya cerrado sí va al panel', async () => {
@@ -687,6 +710,7 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
     expect(cerrarSesion).not.toHaveBeenCalled();
@@ -726,7 +750,10 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
 
+    // La API rechaza el guardado (falta el mínimo): el diálogo de confirmación se
+    // convierte en el aviso de salida sin guardar, sin atrapar al admin.
     expect(await screen.findByText('¿Salir sin guardar este paso?')).toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
   });
@@ -744,6 +771,7 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
     await screen.findByText('¿Salir sin guardar este paso?');
     await userEvent.click(screen.getByRole('button', { name: 'Seguir aquí' }));
 
@@ -950,6 +978,7 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     await screen.findByRole('heading', { name: 'Sedes y jornadas', level: 1 });
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
 
     await waitFor(() => expect(guardarSedeOnboarding).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(cerrarSesion).toHaveBeenCalledTimes(1));

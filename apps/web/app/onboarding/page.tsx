@@ -238,7 +238,7 @@ export default function OnboardingPage() {
    * código DANE (el colegio no existe todavía) e `incompleto` cuando el paso
    * abierto no se puede guardar y el admin decide salir igual.
    */
-  const [salida, setSalida] = useState<'sin-colegio' | 'incompleto' | null>(null);
+  const [salida, setSalida] = useState<'sin-colegio' | 'incompleto' | 'confirmar' | null>(null);
 
   // Paso 1
   const [colegio, setColegio] = useState({
@@ -1370,11 +1370,33 @@ export default function OnboardingPage() {
   }
 
   /**
-   * «Guardar y salir»: guarda el paso actual si está completo y, si no, ofrece
-   * cerrar la sesión igual. Antes un paso a medias atrapaba al admin (avisaba
-   * «revisa los campos marcados» y no salía), y en el paso 1 sin código DANE ya
-   * se salía con aviso: ahora los dos casos se comportan igual. Al volver, el
-   * asistente retoma el paso guardado y lo demás se conserva.
+   * «Guardar y salir» no guarda de una: guardar y cerrar la sesión no se deshace,
+   * así que primero abre el diálogo con lo que va a pasar. Si el paso está
+   * completo el diálogo pide confirmación; si le falta algo manda al aviso de
+   * siempre («Salir sin guardar»), sin atrapar al admin.
+   */
+  function pedirSalida(): void {
+    setAviso(null);
+    if (paso === 1 && !formHabilitado) {
+      setSalida('sin-colegio');
+      return;
+    }
+    const problemas = paso === 1 ? validarIdentidad() : paso === 2 ? validarCalendario() : {};
+    setErrores(problemas);
+    if (Object.keys(problemas).length > 0) {
+      setSalida('incompleto');
+      return;
+    }
+    if (paso === 3 && sede.jornadas.length === 0) {
+      setSalida('incompleto');
+      return;
+    }
+    setSalida('confirmar');
+  }
+
+  /**
+   * Confirmado el diálogo: guarda el paso actual si tiene datos y cierra la
+   * sesión. Lo llama el botón del diálogo, nunca la página directamente.
    */
   async function salir(): Promise<void> {
     setAviso(null);
@@ -2894,12 +2916,7 @@ export default function OnboardingPage() {
 
           <footer className="onb-footer">
             {movil && <div className="onb-acciones">{cta}</div>}
-            <button
-              type="button"
-              className="onb-salir"
-              onClick={() => void salir()}
-              disabled={guardando}
-            >
+            <button type="button" className="onb-salir" onClick={pedirSalida} disabled={guardando}>
               Guardar y salir
             </button>
           </footer>
@@ -2916,26 +2933,54 @@ export default function OnboardingPage() {
             ref={dialogoRef}
           >
             <h2 id="onb-dialogo-titulo">
-              {salida === 'sin-colegio'
-                ? '¿Salir sin vincular el colegio?'
-                : '¿Salir sin guardar este paso?'}
+              {salida === 'confirmar'
+                ? '¿Guardar y salir?'
+                : salida === 'sin-colegio'
+                  ? '¿Salir sin vincular el colegio?'
+                  : '¿Salir sin guardar este paso?'}
             </h2>
             <p>
-              {salida === 'sin-colegio'
-                ? 'No has ingresado un código DANE, así que el colegio todavía no está creado. Si sales ahora se cierra tu sesión; podrás retomar la configuración cuando entres de nuevo.'
-                : 'Falta información obligatoria de este paso (jornadas, cursos, calendario o períodos), así que todavía no se puede guardar. Si sales ahora se cierra tu sesión y podrás continuar la configuración donde la dejaste; lo que ya guardaste en pasos anteriores se conserva.'}
+              {salida === 'confirmar'
+                ? mensajeDeSalida(paso)
+                : salida === 'sin-colegio'
+                  ? 'No has ingresado un código DANE, así que el colegio todavía no está creado. Si sales ahora se cierra tu sesión; podrás retomar la configuración cuando entres de nuevo.'
+                  : 'Falta información obligatoria de este paso (jornadas, cursos, calendario o períodos), así que todavía no se puede guardar. Si sales ahora se cierra tu sesión y podrás continuar la configuración donde la dejaste; lo que ya guardaste en pasos anteriores se conserva.'}
             </p>
             <div className="onb-dialogo-acciones">
               <M3Button variante="text" onClick={seguirAqui}>
                 Seguir aquí
               </M3Button>
-              <M3Button onClick={() => void salirDeLaCuenta()}>Cerrar sesión</M3Button>
+              {salida === 'confirmar' ? (
+                <M3Button onClick={() => void salir()} disabled={guardando}>
+                  Sí, guardar y salir
+                </M3Button>
+              ) : (
+                <M3Button onClick={() => void salirDeLaCuenta()}>Cerrar sesión</M3Button>
+              )}
             </div>
           </div>
         </div>
       )}
     </div>
   );
+}
+
+/**
+ * Qué pasa al confirmar «Guardar y salir», según el paso: el diálogo no puede
+ * prometer un guardado que ese paso no hace (del 4 en adelante no hay datos en
+ * el formulario; lo creado ya está en el servidor).
+ */
+function mensajeDeSalida(paso: number): string {
+  switch (paso) {
+    case 1:
+      return 'Se guardan los datos del colegio y se cierra tu sesión. Al volver, sigues en el calendario con lo que ya llevas configurado.';
+    case 2:
+      return 'Se guardan el calendario y los períodos, y se cierra tu sesión. Al volver, sigues en las sedes.';
+    case 3:
+      return 'Se guarda la sede que tienes abierta y se cierra tu sesión. Las demás sedes ya guardadas se conservan.';
+    default:
+      return 'Se cierra tu sesión. En este paso no hay nada que guardar: lo que ya configuraste se conserva y vuelves por donde ibas.';
+  }
 }
 
 function tituloDe(paso: number): string {
