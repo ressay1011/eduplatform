@@ -135,7 +135,9 @@ describe('LoginFlow', () => {
     // El chip dice «entrando como …» pero el nombre visible no queda vacío.
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('EduPlatform');
     expect(screen.getByText('Plataforma escolar')).toBeInTheDocument();
-    expect(screen.getByText('EP')).toBeInTheDocument();
+    // La cabecera de la plataforma lleva su icono, no las iniciales «EP».
+    expect(screen.queryByText('EP')).toBeNull();
+    expect(document.querySelector('.brand-logo--marca img')).toHaveAttribute('src', '/icon.svg');
   });
 
   it('el colegio sale del sufijo del usuario', async () => {

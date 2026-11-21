@@ -226,6 +226,12 @@ export function LoginFlow() {
   const nombreColegio = colegio?.nombre.trim() ?? '';
   const nombreVisible = nombreColegio === '' ? 'EduPlatform' : nombreColegio;
   const iniciales = nombreColegio === '' ? 'EP' : inicialesDe(nombreColegio);
+  /**
+   * Mientras no haya colegio con nombre, la cabecera es la de la plataforma y
+   * lleva su icono en lugar de las iniciales «EP»; con colegio, las iniciales
+   * (los logos de colegio aún no se suben desde la app).
+   */
+  const marcaUrl = nombreColegio === '' ? '/icon.svg' : null;
 
   return (
     <>
@@ -266,6 +272,7 @@ export function LoginFlow() {
                 nombre={nombreVisible}
                 codigoDane={colegio !== null ? colegio.codigoDane : null}
                 iniciales={iniciales}
+                marcaUrl={marcaUrl}
               />
 
               <StepDots total={2} actual={paso} />
