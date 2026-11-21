@@ -28,6 +28,17 @@ const EnvSchema = z
      */
     COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
     /**
+     * Escotilla explícita para `COOKIE_SAMESITE=none` (web y API en dominios
+     * registrables distintos). Se exige porque `none` manda la cookie también en
+     * peticiones POST de otros sitios y la API **no emite token CSRF**: la única
+     * protección hoy es `lax`, que no viaja en POST cruzados. Con `none` hay que
+     * decirlo a propósito, no heredarlo por descuido.
+     */
+    COOKIE_SAMESITE_NONE_OK: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((valor) => valor === 'true'),
+    /**
      * App token de datos.gov.co (Socrata) para la consulta por código DANE.
      * Opcional: sin él la petición sale del pool por IP (sin cupo propio); con
      * él, 1.000 peticiones/hora. No es una credencial de datos —los datasets
@@ -41,6 +52,14 @@ const EnvSchema = z
     ),
   })
   .superRefine((val, ctx) => {
+    if (val.COOKIE_SAMESITE === 'none' && !val.COOKIE_SAMESITE_NONE_OK) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SAMESITE'],
+        message:
+          'COOKIE_SAMESITE=none deja la cookie sin la protección CSRF implícita de `lax` y la API no emite token CSRF. Si de verdad la web y la API están en dominios distintos, define COOKIE_SAMESITE_NONE_OK=true.',
+      });
+    }
     if (val.NODE_ENV === 'production' && val.DATABASE_URL === undefined) {
       ctx.addIssue({
         // Zod 4 deprecó `z.ZodIssueCode.*`: ahora se usa el literal.
