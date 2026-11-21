@@ -104,15 +104,7 @@ const ZONAS_SIN_GESTO = 'input, textarea, select, [role="dialog"], .onb-tabla-en
  * Campos del paso 1 con regla propia: se validan al perder el foco y otra vez al
  * continuar. El calendario y los períodos van aparte (no son campos de texto).
  */
-const CAMPOS_PASO_1 = [
-  'nombre',
-  'nombreOficial',
-  'nit',
-  'telefono',
-  'email',
-  'departamento',
-  'municipio',
-] as const;
+const CAMPOS_PASO_1 = ['nombre', 'nit', 'telefono', 'email', 'departamento', 'municipio'] as const;
 
 type CampoPaso1 = (typeof CAMPOS_PASO_1)[number];
 
@@ -196,6 +188,7 @@ function periodosBase(calendario: 'A' | 'B', anio: number): PeriodoForm[] {
 const IDENTIDAD_VACIA = {
   nombre: '',
   nombreOficial: '',
+  rector: '',
   nit: '',
   municipio: '',
   departamento: '',
@@ -239,8 +232,10 @@ export default function OnboardingPage() {
   // Paso 1
   const [colegio, setColegio] = useState({
     nombre: '',
-    /** Nombre completo del MEN: va en certificados y actas. */
+    /** Nombre completo del MEN: va en certificados y actas (no se edita). */
     nombreOficial: '',
+    /** Rector que reporta el MEN: también llega de la búsqueda del DANE. */
+    rector: '',
     nit: '',
     codigoDane: '',
     municipio: '',
@@ -366,6 +361,7 @@ export default function OnboardingPage() {
     setColegio({
       nombre: data.colegio.nombre,
       nombreOficial: data.colegio.nombreOficial ?? '',
+      rector: data.colegio.rector ?? '',
       nit: data.colegio.nit ?? '',
       codigoDane: data.colegio.codigoDane,
       municipio: data.colegio.municipio,
@@ -580,6 +576,7 @@ export default function OnboardingPage() {
             : periodosBase(datos.calendario, datos.anioLectivo),
         nit: colegio.nit === '' ? undefined : colegio.nit,
         nombreOficial: colegio.nombreOficial,
+        rector: colegio.rector === '' ? undefined : colegio.rector,
         direccion: colegio.direccion === '' ? undefined : colegio.direccion,
         telefono: colegio.telefono === '' ? undefined : colegio.telefono,
       }),
@@ -814,10 +811,6 @@ export default function OnboardingPage() {
     switch (campo) {
       case 'nombre':
         return colegio.nombre.trim().length < 3 ? 'Escribe el nombre del colegio.' : null;
-      case 'nombreOficial':
-        return colegio.nombreOficial.trim().length < 3
-          ? 'Escribe el nombre oficial: es el que va en certificados y actas.'
-          : null;
       case 'nit':
         return colegio.nit.trim() !== '' && !esNitValido(colegio.nit)
           ? 'NIT inválido: de 8 a 15 dígitos con el de verificación opcional, p. ej. 900123456-7'
@@ -928,6 +921,7 @@ export default function OnboardingPage() {
           nombre,
           // El nombre completo se guarda aparte: es el que va en los documentos.
           nombreOficial: nombreOficialMen(datos.nombre),
+          rector: datos.rector ?? '',
           municipio: datos.municipio,
           departamento: datos.departamento,
           direccion: datos.direccion ?? '',
@@ -954,8 +948,8 @@ export default function OnboardingPage() {
       // anteriores; el MEN acaba de sustituirlos.
       olvidarErrores(
         datos.email === null || datos.email === undefined
-          ? ['nombre', 'nombreOficial', 'departamento', 'municipio']
-          : ['nombre', 'nombreOficial', 'departamento', 'municipio', 'email'],
+          ? ['nombre', 'departamento', 'municipio']
+          : ['nombre', 'departamento', 'municipio', 'email'],
       );
       setExito(`Datos del MEN de ${datos.anio} cargados. Revísalos y ajusta lo que haga falta.`);
     } catch (e) {
@@ -1980,21 +1974,6 @@ export default function OnboardingPage() {
                       ayuda="Con dígito de verificación, p. ej. 900123456-7."
                       onBlur={() => validarAlSalir('nit')}
                     />
-                    {/* El nombre completo es largo: ocupa las dos columnas. */}
-                    <div className="onb-campo-ancho">
-                      <TextField
-                        id="onb-nombre-oficial"
-                        label="Nombre oficial (documentos)"
-                        value={colegio.nombreOficial}
-                        onChange={(v) => {
-                          setColegio({ ...colegio, nombreOficial: v });
-                          limpiarError('nombreOficial');
-                        }}
-                        error={errores['nombreOficial']}
-                        onBlur={() => validarAlSalir('nombreOficial')}
-                        ayuda="Obligatorio: como lo registra el MEN; se imprime en certificados y actas."
-                      />
-                    </div>
                     <SelectField
                       id="onb-departamento"
                       label="Departamento"

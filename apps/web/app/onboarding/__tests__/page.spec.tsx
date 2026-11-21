@@ -116,6 +116,7 @@ function estado(paso: number): EstadoOnboarding {
       id: 'colegio-1',
       nombre: 'I.E. Demo',
       nombreOficial: 'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL DEMO',
+      rector: 'ANA MARÍA PÉREZ',
       nit: null,
       codigoDane: '105001001234',
       municipio: 'Plato',
@@ -279,9 +280,7 @@ describe('Onboarding · paso 1 (identidad)', () => {
     });
     // Primero el éxito del MEN; después un error de validación.
     expect(await screen.findByLabelText('Nombre')).toHaveValue('I.E.T.D. Juana Arias de Benavides');
-    fireEvent.change(screen.getByLabelText('Nombre oficial (documentos)'), {
-      target: { value: '' },
-    });
+    fireEvent.change(screen.getByLabelText('NIT (opcional)'), { target: { value: '123' } });
     await userEvent.click(screen.getByRole('button', { name: /continuar al calendario/i }));
 
     const avisos = [...document.querySelectorAll('.m3-toast-pila .m3-toast')];
@@ -333,10 +332,9 @@ describe('Onboarding · paso 1 (identidad)', () => {
     expect(buscarColegioDane).toHaveBeenCalledWith('147555000295');
     const nombre = await screen.findByLabelText('Nombre');
     expect(nombre).toHaveValue('I.E.T.D. Juana Arias de Benavides');
-    // El nombre completo del MEN se guarda aparte, para los documentos.
-    expect(screen.getByLabelText('Nombre oficial (documentos)')).toHaveValue(
-      'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL JUANA ARIAS DE BENAVIDES',
-    );
+    // El nombre oficial se guarda con lo que trae el MEN, pero no se pide:
+    // el campo ya no existe en el formulario.
+    expect(screen.queryByLabelText('Nombre oficial (documentos)')).toBeNull();
     expect(screen.getByLabelText('Departamento')).toHaveValue('Magdalena');
     expect(screen.getByLabelText('Municipio')).toHaveValue('Plato');
     expect(screen.getByLabelText('Dirección')).toHaveValue(DANE.direccion);
@@ -367,7 +365,6 @@ describe('Onboarding · paso 1 (identidad)', () => {
     // Los datos del código anterior no pueden quedarse: se guardaría un colegio
     // con el nombre de otro.
     expect(screen.getByLabelText('Nombre')).toHaveValue('');
-    expect(screen.getByLabelText('Nombre oficial (documentos)')).toHaveValue('');
     expect(screen.getByLabelText('Municipio')).toHaveValue('');
     expect(screen.getByLabelText('Código DANE')).toHaveValue('999999999999');
   });
@@ -625,35 +622,42 @@ describe('Onboarding · paso 1 (identidad)', () => {
     await waitFor(() => expect(screen.queryByText(/Correo inválido/i)).toBeNull());
   });
 
-  it('guarda el nombre oficial junto al nombre corto', async () => {
+  it('manda el nombre oficial y el rector del MEN aunque no se pidan en el formulario', async () => {
     vi.mocked(getOnboarding).mockResolvedValue(estado(1));
     vi.mocked(guardarColegioOnboarding).mockResolvedValue(estado(3));
     renderPagina();
 
-    fireEvent.change(await screen.findByLabelText('Nombre oficial (documentos)'), {
-      target: { value: 'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL JUANA ARIAS DE BENAVIDES' },
-    });
+    await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /continuar al calendario/i }));
 
     await waitFor(() => expect(guardarColegioOnboarding).toHaveBeenCalledTimes(1));
     expect(guardarColegioOnboarding).toHaveBeenCalledWith(
       expect.objectContaining({
         nombre: 'I.E. Demo',
-        nombreOficial: 'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL JUANA ARIAS DE BENAVIDES',
+        nombreOficial: 'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL DEMO',
+        rector: 'ANA MARÍA PÉREZ',
       }),
     );
   });
 
-  it('no deja continuar con el nombre oficial vacío', async () => {
-    vi.mocked(getOnboarding).mockResolvedValue(estado(1));
+  it('sin nombre oficial no bloquea: el paso 1 solo pide los datos de la UI', async () => {
+    const sinOficial = {
+      ...estado(1),
+      colegio: { ...estado(1).colegio, nombreOficial: null, rector: null },
+    };
+    vi.mocked(getOnboarding).mockResolvedValue(sinOficial);
+    vi.mocked(guardarColegioOnboarding).mockResolvedValue(estado(3));
     renderPagina();
 
-    const oficial = await screen.findByLabelText('Nombre oficial (documentos)');
-    fireEvent.change(oficial, { target: { value: '' } });
+    await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /continuar al calendario/i }));
 
-    expect(await screen.findByText(/Escribe el nombre oficial/i)).toBeInTheDocument();
-    expect(guardarColegioOnboarding).not.toHaveBeenCalled();
+    // Un colegio sin DANE (o de antes) se guarda igual: el nombre oficial y el
+    // rector son un extra que llega del MEN, no un requisito del formulario.
+    await waitFor(() => expect(guardarColegioOnboarding).toHaveBeenCalledTimes(1));
+    expect(guardarColegioOnboarding).toHaveBeenCalledWith(
+      expect.objectContaining({ nombre: 'I.E. Demo', rector: undefined }),
+    );
   });
 
   it('«Guardar y salir» guarda el paso 1 y cierra la sesión (el panel rebota al asistente)', async () => {

@@ -71,6 +71,7 @@ function onboarding(completado: boolean): EstadoOnboarding {
       id: 'c1',
       nombre: '',
       nombreOficial: null,
+      rector: null,
       nit: null,
       codigoDane: '',
       municipio: '',

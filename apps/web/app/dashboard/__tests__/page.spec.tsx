@@ -73,6 +73,7 @@ describe('Dashboard del colegio', () => {
         id: 'c1',
         nombre: 'I.E.T.D. Juana Arias',
         nombreOficial: null,
+        rector: null,
         nit: null,
         codigoDane: '147555000295',
         municipio: '',

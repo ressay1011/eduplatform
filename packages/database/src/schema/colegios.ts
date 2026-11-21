@@ -49,6 +49,11 @@ export const colegios = pgTable(
      * certificados, actas y diplomas; `nombre` es el nombre corto de la UI.
      */
     nombreOficial: text('nombre_oficial'),
+    /**
+     * Nombre del rector o rectora que reporta el MEN. Se guarda al buscar el
+     * código DANE y no se pide en el formulario: sirve para actas y certificados.
+     */
+    rector: text('rector'),
     /** NIT — nullable: algunos colegios públicos no lo reportan. */
     nit: text('nit').unique(),
     /** Código DANE oficial de la IE (12 dígitos, único a nivel nacional). */

@@ -75,6 +75,7 @@ export class OnboardingService {
         id: colegio.id,
         nombre: colegio.nombre,
         nombreOficial: colegio.nombreOficial,
+        rector: colegio.rector,
         nit: colegio.nit,
         codigoDane: colegio.codigoDane ?? '',
         municipio: colegio.municipio,

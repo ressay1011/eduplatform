@@ -45,11 +45,14 @@ export const ColegioOnboardingSchema = z
      * y el admin puede corregirlo, pero no puede quedar vacío: es la identidad
      * que se imprime, y el nombre corto se repite entre sedes y colegios.
      */
-    nombreOficial: z
-      .string()
-      .trim()
-      .min(3, 'Escribe el nombre oficial: es el que va en certificados y actas')
-      .max(200),
+    /**
+     * Nombre completo del MEN. No se pide en el formulario: lo trae la búsqueda
+     * del código DANE (`rector` y compañía) y se guarda tal cual llega. Opcional
+     * porque un colegio que se crea a mano sin DANE no lo tiene.
+     */
+    nombreOficial: z.string().trim().max(200).optional(),
+    /** Rector que reporta el MEN; también llega de la búsqueda, no del form. */
+    rector: z.string().trim().max(200).optional(),
     /**
      * NIT del colegio (opcional). La forma se valida aquí y no solo en el wizard:
      * un POST directo con «abc» responde 400. El dígito de verificación NO se
@@ -254,6 +257,8 @@ export interface ColegioOnboarding {
   nombre: string;
   /** Nombre completo del MEN para certificados y actas (NULL en colegios viejos). */
   nombreOficial: string | null;
+  /** Rector que reporta el MEN (NULL si el colegio se creó a mano). */
+  rector: string | null;
   nit: string | null;
   codigoDane: string;
   municipio: string;
