@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { sufijoDeUsuario } from '@eduplatform/types';
+import { ErrorCodes, EstadoColegio, sufijoDeUsuario } from '@eduplatform/types';
 import { BrandHeader } from '@/components/BrandHeader';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { M3Button } from '@/components/M3Button';
@@ -145,11 +145,11 @@ export function LoginFlow() {
         await queryClient.invalidateQueries({ queryKey: SESION_KEY });
         router.push(respuesta.usuario.debeCambiarPassword ? '/cambiar-password' : '/dashboard');
       } catch (err) {
-        if (err instanceof ApiError && err.code === 'ACCOUNT_LOCKED') {
+        if (err instanceof ApiError && err.code === ErrorCodes.ACCOUNT_LOCKED) {
           setBloqueada(true);
-        } else if (err instanceof ApiError && err.code === 'INVALID_CREDENTIALS') {
+        } else if (err instanceof ApiError && err.code === ErrorCodes.INVALID_CREDENTIALS) {
           setErrorPassword('Usuario o contraseña incorrectos.');
-        } else if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') {
+        } else if (err instanceof ApiError && err.code === ErrorCodes.VALIDATION_ERROR) {
           // Defensa extra: si el contrato cambia, se muestra en el campo.
           setErrorPassword('Revisa la contraseña e intenta de nuevo.');
         } else if (err instanceof ApiError) {
@@ -363,7 +363,7 @@ export function LoginFlow() {
                 </section>
               )}
 
-              {colegio !== null && colegio.estado === 'SUSPENDIDO' ? (
+              {colegio !== null && colegio.estado === EstadoColegio.SUSPENDIDO ? (
                 <ErrorBanner
                   tono="aviso"
                   icono="block"
