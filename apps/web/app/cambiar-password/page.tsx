@@ -5,7 +5,7 @@
  * "force" del diseño aprobado. Consume POST /auth/cambiar-password y entra
  * al dashboard. Sin sesión → /login; sin flag de forzado → /dashboard.
  */
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import '../estilos/autenticacion.css';
 import { useQueryClient } from '@tanstack/react-query';
@@ -56,7 +56,7 @@ export default function CambiarPasswordPage() {
   }, [sesion, isError, router]);
 
   const onGuardar = useCallback(
-    async (e: FormEvent) => {
+    async (e: SyntheticEvent<HTMLFormElement>) => {
       e.preventDefault();
       if (!REGLAS.every((r) => r.cumple(passwordNueva))) {
         setError('La contraseña no cumple la política de seguridad.');

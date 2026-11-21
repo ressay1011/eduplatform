@@ -61,7 +61,7 @@ export default function NuevoEmpleadoPage() {
     );
   };
 
-  const enviar = (evento: React.FormEvent<HTMLFormElement>): void => {
+  const enviar = (evento: React.SyntheticEvent<HTMLFormElement>): void => {
     evento.preventDefault();
     setError(null);
     if (rolId === '') {

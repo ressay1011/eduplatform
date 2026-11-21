@@ -5,7 +5,7 @@
  * La API devuelve la contraseña temporal UNA vez; aquí se muestra para
  * copiarla antes de volver a la lista.
  */
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type SyntheticEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { TIPOS_DOCUMENTO, type TipoDocumento, type UsuarioCreado } from '@eduplatform/types';
 import { ErrorBanner } from '@/components/ErrorBanner';
@@ -70,7 +70,7 @@ export default function NuevoUsuarioPage() {
     });
   };
 
-  const onSubmit = (e: FormEvent): void => {
+  const onSubmit = (e: SyntheticEvent<HTMLFormElement>): void => {
     e.preventDefault();
     void enviar();
   };

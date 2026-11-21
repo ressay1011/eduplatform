@@ -5,7 +5,7 @@
  * Guarda datos (PATCH) y permisos (PUT) juntos; permite resetear la
  * contraseña (la API revoca sus sesiones y devuelve una temporal).
  */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type SyntheticEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { TIPOS_DOCUMENTO, type TipoDocumento } from '@eduplatform/types';
 import { ErrorBanner } from '@/components/ErrorBanner';
@@ -68,7 +68,7 @@ export default function EditarUsuarioPage() {
   const esAdminObjetivo = usuario?.esAdmin === true;
   const esMismaCuenta = usuario !== undefined && sesionColegio?.usuario.id === usuario.id;
 
-  const onSubmit = async (e: FormEvent): Promise<void> => {
+  const onSubmit = async (e: SyntheticEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     setMensaje(null);
     setErrorForm(null);

@@ -13,6 +13,7 @@
     "dev": "turbo run dev",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "lint:deprecados": "eslint --config eslint.deprecados.config.mjs apps/web/app apps/web/components apps/web/lib apps/web/hooks apps/api/src packages/types/src packages/database/src --no-warn-ignored",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "preflight": "node scripts/preflight.mjs",

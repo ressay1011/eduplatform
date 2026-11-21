@@ -10,7 +10,7 @@
  * lo refresca de inmediato (sin esperar TTL ni ventanas de 60s).
  * Paso 2: contraseña. La API emite la cookie httpOnly con la sesión.
  */
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { ErrorCodes, EstadoColegio, sufijoDeUsuario } from '@eduplatform/types';
@@ -104,7 +104,7 @@ export function LoginFlow() {
    * (`admin@juanaarias` → `juanaarias`), aplicando el branding antes del paso 2.
    */
   const onEnviarPaso1 = useCallback(
-    async (e: FormEvent) => {
+    async (e: SyntheticEvent<HTMLFormElement>) => {
       e.preventDefault();
       const valor = usuario.trim().toLowerCase();
       if (valor === '') {
@@ -131,7 +131,8 @@ export function LoginFlow() {
 
       setFase('identificando');
       try {
-        const contexto = await queryClient.fetchQuery({
+        // `query()` sustituye a `fetchQuery` (deprecado en v5.107).
+        const contexto = await queryClient.query({
           queryKey: claveCodigo(sufijo),
           queryFn: () => getContextoColegio(sufijo),
           staleTime: 5 * 60_000,
@@ -168,7 +169,7 @@ export function LoginFlow() {
   );
 
   const onEnviarPaso2 = useCallback(
-    async (e: FormEvent) => {
+    async (e: SyntheticEvent<HTMLFormElement>) => {
       e.preventDefault();
       if (password === '') {
         setAvisos((actual) => ({ ...actual, contrasena: 'Ingresa tu contraseña.' }));

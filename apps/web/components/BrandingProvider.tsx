@@ -27,7 +27,10 @@ export function BrandingProvider() {
     tema.addEventListener('change', aplicar);
 
     void queryClient
-      .fetchQuery({
+      // `query()` sustituye a `fetchQuery`, que quedó deprecado en v5.107.
+      // Ojo: `query` no reintenta por defecto; aquí da igual, el catch de abajo
+      // solo actúa sobre un 404 y el resto deja los colores guardados intactos.
+      .query({
         queryKey: claveCodigo(guardado.codigo),
         queryFn: () => getContextoColegio(guardado.codigo),
         staleTime: 5 * 60_000,
