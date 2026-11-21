@@ -1978,7 +1978,6 @@ export default function OnboardingPage() {
 
           {paso === 1 && (
             <section className="onb-card" aria-busy={buscandoDane}>
-              <h2 className="onb-card-titulo">Identidad del colegio</h2>
               <TextField
                 id="onb-dane"
                 label="Código DANE"
@@ -2942,7 +2941,7 @@ export default function OnboardingPage() {
 function tituloDe(paso: number): string {
   switch (paso) {
     case 1:
-      return 'Tu colegio';
+      return 'Colegio';
     case 2:
       return 'Calendario y períodos';
     case 3:

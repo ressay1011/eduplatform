@@ -904,9 +904,7 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     // Atrás y otra vez adelante: el paso 1 no puede mandar los períodos rotos.
     await userEvent.click(screen.getByRole('button', { name: /paso anterior/i }));
-    expect(
-      await screen.findByRole('heading', { name: 'Tu colegio', level: 1 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Colegio', level: 1 })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /continuar al calendario/i }));
     await waitFor(() => expect(guardarColegioOnboarding).toHaveBeenCalledTimes(1));
