@@ -33,25 +33,63 @@ import { aplicarBranding, aplicarPaleta, guardarPaleta } from '@/lib/branding';
 import { inicialesDe } from '@/lib/iniciales';
 import { esUsuarioValido } from '@/lib/validacion';
 
+/**
+ * Fase del login: qué está pasando ahora, no qué se ha escrito.
+ *   usuario       → paso 1, esperando el identificador
+ *   identificando → paso 1, resolviendo el colegio del sufijo
+ *   password      → paso 2, esperando la contraseña
+ *   enviando      → paso 2, esperando la respuesta del login
+ *   bloqueada     → cuenta bloqueada (ocupa la tarjeta entera)
+ */
+type FaseLogin = 'usuario' | 'identificando' | 'password' | 'enviando' | 'bloqueada';
+
+/** Mensajes visibles, por campo. Antes eran tres `useState` sueltos y un booleano. */
+interface AvisosLogin {
+  /** Error bajo el campo de usuario (paso 1). */
+  usuario: string | null;
+  /** Error bajo el campo de contraseña (paso 2). */
+  contrasena: string | null;
+  /** Error general, sobre el formulario. */
+  banner: string | null;
+  /** Nota informativa de recuperación: no es un error. */
+  recuperacion: boolean;
+}
+
+const AVISOS_VACIOS: AvisosLogin = {
+  usuario: null,
+  contrasena: null,
+  banner: null,
+  recuperacion: false,
+};
+
 export function LoginFlow() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  const [paso, setPaso] = useState<1 | 2>(1);
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [colegio, setColegio] = useState<ContextoConSede | null>(null);
   const [recordarme, setRecordarme] = useState(false);
   const [mostrarPassword, setMostrarPassword] = useState(false);
 
-  const [errorUsuario, setErrorUsuario] = useState<string | null>(null);
-  const [errorPassword, setErrorPassword] = useState<string | null>(null);
-  const [banner, setBanner] = useState<string | null>(null);
-  /** Aviso informativo de recuperación (no es un error de login). */
-  const [avisoRecuperacion, setAvisoRecuperacion] = useState(false);
-  const [bloqueada, setBloqueada] = useState(false);
-  const [identificando, setIdentificando] = useState(false);
-  const [enviando, setEnviando] = useState(false);
+  /**
+   * Una sola fase y un solo objeto de avisos. Antes eran siete `useState`
+   * (`identificando`, `enviando`, `bloqueada` y cuatro mensajes) que permitían
+   * combinaciones imposibles —«bloqueada» y «enviando» a la vez— y obligaban a
+   * recordar cuál limpiar en cada rama. El paso se deduce de la fase.
+   */
+  const [fase, setFase] = useState<FaseLogin>('usuario');
+  const [avisos, setAvisos] = useState<AvisosLogin>(AVISOS_VACIOS);
+
+  const paso: 1 | 2 = fase === 'usuario' || fase === 'identificando' ? 1 : 2;
+  const bloqueada = fase === 'bloqueada';
+  const identificando = fase === 'identificando';
+  const enviando = fase === 'enviando';
+
+  /** Limpia el mensaje de un campo sin tocar los demás. */
+  function limpiarAviso(campo: 'usuario' | 'contrasena'): void {
+    setAvisos((actual) => (actual[campo] === null ? actual : { ...actual, [campo]: null }));
+  }
 
   // Foco inicial en el correo: el login es de una sola entrada, así que el
   // usuario puede empezar a escribir sin hacer clic (y los lectores de
@@ -70,26 +108,28 @@ export function LoginFlow() {
       e.preventDefault();
       const valor = usuario.trim().toLowerCase();
       if (valor === '') {
-        setErrorUsuario('Ingresa tu nombre de usuario.');
+        setAvisos((actual) => ({ ...actual, usuario: 'Ingresa tu nombre de usuario.' }));
         return;
       }
       if (!esUsuarioValido(valor)) {
-        setErrorUsuario('Usuario inválido.');
+        setAvisos((actual) => ({ ...actual, usuario: 'Usuario inválido.' }));
         return;
       }
 
-      setErrorUsuario(null);
-      setBanner(null);
+      setAvisos((actual) => ({ ...actual, usuario: null, banner: null }));
 
       // El colegio sale del propio usuario:
       // `admin@juanaArias` → colegio `juanaArias`.
       const sufijo = sufijoDeUsuario(valor);
       if (sufijo === null) {
-        setErrorUsuario('Escribe tu usuario con el colegio: por ejemplo usuario@Codigo.');
+        setAvisos((actual) => ({
+          ...actual,
+          usuario: 'Escribe tu usuario con el colegio: por ejemplo usuario@Codigo.',
+        }));
         return;
       }
 
-      setIdentificando(true);
+      setFase('identificando');
       try {
         const contexto = await queryClient.fetchQuery({
           queryKey: claveCodigo(sufijo),
@@ -106,17 +146,22 @@ export function LoginFlow() {
           aplicarBranding(contexto.primaryColor, contexto.codigo);
         }
         setColegio(contexto);
-        setPaso(2);
+        setFase('password');
       } catch (err) {
+        setFase('usuario');
         if (err instanceof ApiError && err.status === 404) {
-          setErrorUsuario('No encontramos ningún colegio para ese usuario.');
+          setAvisos((actual) => ({
+            ...actual,
+            usuario: 'No encontramos ningún colegio para ese usuario.',
+          }));
         } else if (err instanceof ApiError) {
-          setBanner(err.message);
+          setAvisos((actual) => ({ ...actual, banner: err.message }));
         } else {
-          setBanner('No pudimos verificar tu colegio. Intenta de nuevo.');
+          setAvisos((actual) => ({
+            ...actual,
+            banner: 'No pudimos verificar tu colegio. Intenta de nuevo.',
+          }));
         }
-      } finally {
-        setIdentificando(false);
       }
     },
     [usuario, queryClient],
@@ -126,15 +171,14 @@ export function LoginFlow() {
     async (e: FormEvent) => {
       e.preventDefault();
       if (password === '') {
-        setErrorPassword('Ingresa tu contraseña.');
+        setAvisos((actual) => ({ ...actual, contrasena: 'Ingresa tu contraseña.' }));
         return;
       }
       // Aquí no se valida longitud: el mínimo de 8 es la política de creación y
       // una cuenta con una clave más corta (importada) también tiene que poder
       // entrar. Quien decide es la API, que compara con bcrypt.
-      setEnviando(true);
-      setBanner(null);
-      setAvisoRecuperacion(false);
+      setFase('enviando');
+      setAvisos((actual) => ({ ...actual, banner: null, recuperacion: false }));
       try {
         const respuesta = await iniciarSesion({
           usuario: usuario.trim(),
@@ -150,19 +194,27 @@ export function LoginFlow() {
         router.push(respuesta.usuario.debeCambiarPassword ? '/cambiar-password' : '/dashboard');
       } catch (err) {
         if (err instanceof ApiError && err.code === ErrorCodes.ACCOUNT_LOCKED) {
-          setBloqueada(true);
-        } else if (err instanceof ApiError && err.code === ErrorCodes.INVALID_CREDENTIALS) {
-          setErrorPassword('Usuario o contraseña incorrectos.');
+          setFase('bloqueada');
+          return;
+        }
+        // Cualquier otro fallo devuelve al paso 2 con el mensaje que toque.
+        setFase('password');
+        if (err instanceof ApiError && err.code === ErrorCodes.INVALID_CREDENTIALS) {
+          setAvisos((actual) => ({ ...actual, contrasena: 'Usuario o contraseña incorrectos.' }));
         } else if (err instanceof ApiError && err.code === ErrorCodes.VALIDATION_ERROR) {
           // Defensa extra: si el contrato cambia, se muestra en el campo.
-          setErrorPassword('Revisa la contraseña e intenta de nuevo.');
+          setAvisos((actual) => ({
+            ...actual,
+            contrasena: 'Revisa la contraseña e intenta de nuevo.',
+          }));
         } else if (err instanceof ApiError) {
-          setBanner(err.message);
+          setAvisos((actual) => ({ ...actual, banner: err.message }));
         } else {
-          setBanner('Ocurrió un error inesperado. Intenta de nuevo.');
+          setAvisos((actual) => ({
+            ...actual,
+            banner: 'Ocurrió un error inesperado. Intenta de nuevo.',
+          }));
         }
-      } finally {
-        setEnviando(false);
       }
     },
     [password, usuario, recordarme, router, queryClient],
@@ -200,8 +252,8 @@ export function LoginFlow() {
                 grande
                 className="full-width"
                 onClick={() => {
-                  setBloqueada(false);
-                  setErrorPassword(null);
+                  setFase('password');
+                  setAvisos(AVISOS_VACIOS);
                 }}
               >
                 Volver
@@ -226,8 +278,8 @@ export function LoginFlow() {
                     Escribe el usuario que te dio tu colegio.
                   </p>
 
-                  {banner !== null ? (
-                    <ErrorBanner titulo="No pudimos iniciar sesión" mensaje={banner} />
+                  {avisos.banner !== null ? (
+                    <ErrorBanner titulo="No pudimos iniciar sesión" mensaje={avisos.banner} />
                   ) : null}
 
                   <form onSubmit={onEnviarPaso1} className="login-form" noValidate>
@@ -237,11 +289,11 @@ export function LoginFlow() {
                       value={usuario}
                       onChange={(v) => {
                         setUsuario(v);
-                        if (errorUsuario !== null) setErrorUsuario(null);
+                        limpiarAviso('usuario');
                       }}
                       autoComplete="username"
                       ayuda="Ejemplo: usuario@Codigo"
-                      error={errorUsuario}
+                      error={avisos.usuario}
                       autoFocus
                     />
                     <M3Button
@@ -262,12 +314,10 @@ export function LoginFlow() {
                     variante="text"
                     className="btn-volver"
                     onClick={() => {
-                      setPaso(1);
+                      setFase('usuario');
                       setPassword('');
-                      setErrorPassword(null);
                       // Los avisos del paso 2 no deben quedar pegados al volver.
-                      setBanner(null);
-                      setAvisoRecuperacion(false);
+                      setAvisos(AVISOS_VACIOS);
                     }}
                     icono="arrow_back"
                     type="button"
@@ -282,11 +332,11 @@ export function LoginFlow() {
                     <strong className="strong-on-surface">{usuario.trim()}</strong>
                   </p>
 
-                  {banner !== null ? (
-                    <ErrorBanner titulo="No pudimos iniciar sesión" mensaje={banner} />
+                  {avisos.banner !== null ? (
+                    <ErrorBanner titulo="No pudimos iniciar sesión" mensaje={avisos.banner} />
                   ) : null}
 
-                  {avisoRecuperacion ? (
+                  {avisos.recuperacion ? (
                     <ErrorBanner
                       tono="aviso"
                       icono="info"
@@ -320,10 +370,10 @@ export function LoginFlow() {
                       value={password}
                       onChange={(v) => {
                         setPassword(v);
-                        if (errorPassword !== null) setErrorPassword(null);
+                        limpiarAviso('contrasena');
                       }}
                       autoComplete="current-password"
-                      error={errorPassword}
+                      error={avisos.contrasena}
                       autoFocus
                       trailing={
                         <MostrarPassword
@@ -353,7 +403,7 @@ export function LoginFlow() {
                         onClick={() => {
                           // Mientras no exista el envío de correos de recuperación,
                           // el camino es el admin del colegio (sin ruta de UI aún).
-                          setAvisoRecuperacion(true);
+                          setAvisos((actual) => ({ ...actual, recuperacion: true }));
                         }}
                       >
                         ¿Olvidaste?
