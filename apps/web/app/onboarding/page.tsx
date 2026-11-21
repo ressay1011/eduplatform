@@ -13,7 +13,15 @@
  * y 6 importa matrículas con un CSV que se valida contra los cursos reales
  * (POST /matriculas/importar).
  */
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type TouchEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type TouchEvent,
+} from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -262,6 +270,8 @@ export default function OnboardingPage() {
    * se vuelven a pedir al entrar al paso (la API las cachea 6 h).
    */
   const [sedesMen, setSedesMen] = useState<SedeMen[]>([]);
+  /** El MEN decía que hay sedes pero no llegaron: se avisa y se ofrece reintentar. */
+  const [sedesMenFallo, setSedesMenFallo] = useState(false);
   const [anioMen, setAnioMen] = useState(0);
   /** La lista de sedes del MEN se despliega solo si el admin la pide. */
   const [verSedesMen, setVerSedesMen] = useState(false);
@@ -459,6 +469,36 @@ export default function OnboardingPage() {
   }, [data]);
 
   /**
+   * Pide las sedes del MEN para el código y, si el establecimiento dice que tiene
+   * sedes pero no llegan (la consulta agregada del portal se cayó o se pasó de
+   * tiempo), reintenta UNA vez: la segunda suele encontrarla ya cacheada.
+   * Devuelve `true` si quedó pendiente de reintentar a mano.
+   */
+  const pedirSedesMen = useCallback(async (codigo: string): Promise<void> => {
+    // Dos intentos: la consulta agregada del portal puede caerse en frío y la
+    // segunda suele encontrarla ya cacheada.
+    for (let intento = 0; intento < 2; intento += 1) {
+      try {
+        const datos = await buscarColegioDane(codigo);
+        if (datos.sedesMen.length > 0) {
+          setSedesMen(datos.sedesMen);
+          setAnioMen(datos.anio);
+          setSedesMenFallo(false);
+          return;
+        }
+        // El establecimiento no reporta sedes: no hay nada que reintentar.
+        if (datos.sedes === 0) {
+          setSedesMenFallo(false);
+          return;
+        }
+      } catch {
+        // Sin respuesta del MEN no se bloquea nada: el paso funciona a mano.
+      }
+    }
+    setSedesMenFallo(true);
+  }, []);
+
+  /**
    * Paso 3: las sedes del MEN llegan con la consulta del DANE del paso 1. Si el
    * asistente se retoma más tarde, esa consulta no se repite, así que aquí se
    * piden una sola vez por código al abrir el paso. Sin datos (o con el portal
@@ -469,15 +509,16 @@ export default function OnboardingPage() {
     const codigo = data?.colegio.codigoDane ?? '';
     if (codigo === '' || sedesMen.length > 0 || sedesMenPedidasRef.current === codigo) return;
     sedesMenPedidasRef.current = codigo;
-    void buscarColegioDane(codigo)
-      .then((datos) => {
-        setSedesMen(datos.sedesMen);
-        setAnioMen(datos.anio);
-      })
-      .catch(() => {
-        // Sin respuesta del MEN no se bloquea nada: el paso funciona a mano.
-      });
-  }, [paso, sedesMen.length, data?.colegio.codigoDane]);
+    void pedirSedesMen(codigo);
+  }, [paso, sedesMen.length, data?.colegio.codigoDane, pedirSedesMen]);
+
+  /** «Reintentar» del aviso: vuelve a pedirlas sin esperar al guard de una vez. */
+  function reintentarSedesMen(): void {
+    const codigo = data?.colegio.codigoDane ?? '';
+    if (codigo === '') return;
+    setSedesMenFallo(false);
+    void pedirSedesMen(codigo);
+  }
 
   const cursosPrevistos = useMemo(() => grados.length * letras.length, [grados, letras]);
   /** Sedes del MEN que todavía no están creadas en el colegio. */
@@ -2237,6 +2278,15 @@ export default function OnboardingPage() {
                   </button>
                 )}
               </div>
+              {sedesMenFallo && sedesMen.length === 0 && (
+                <p className="onb-men-nota" role="status">
+                  No pudimos traer las sedes del MEN para este colegio. Puedes agregarlas a mano, o{' '}
+                  <button type="button" className="onb-men-ver" onClick={reintentarSedesMen}>
+                    reintentar
+                  </button>
+                  .
+                </p>
+              )}
               {sedesMen.length > 0 && sedesMenPendientes.length > 0 && (
                 <div className="onb-men">
                   <div className="onb-men-cab">

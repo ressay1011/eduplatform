@@ -54,6 +54,12 @@ export class ApiError extends Error {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  /**
+   * Tiempo máximo de esta petición, en ms (15 s por defecto). La consulta del
+   * código DANE pide más: su parte de sedes es un `$group` que en frío puede
+   * tardar >15 s en el portal del MEN.
+   */
+  timeoutMs?: number;
   body?: unknown;
 }
 
@@ -71,7 +77,7 @@ function leerError(body: unknown): { code: string; message: string } | null {
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   // Timeout de 15s: un request colgado no debe dejar la UI en "cargando" eterno.
   const controlador = new AbortController();
-  const temporizador = setTimeout(() => controlador.abort(), 15_000);
+  const temporizador = setTimeout(() => controlador.abort(), options.timeoutMs ?? 15_000);
 
   let res: Response;
   try {
@@ -290,7 +296,11 @@ export function getOnboarding(): Promise<EstadoOnboarding> {
  * digitar el DANE.
  */
 export async function buscarColegioDane(codigo: string): Promise<ColegioDane> {
-  const datos = await request<ColegioDane>(`/onboarding/dane/${encodeURIComponent(codigo)}`);
+  const datos = await request<ColegioDane>(`/onboarding/dane/${encodeURIComponent(codigo)}`, {
+    // La API espera hasta 20 s la consulta de sedes; el cliente tiene que
+    // esperar más que ella, o aborta antes y el aviso sale sin datos útiles.
+    timeoutMs: 25_000,
+  });
   return { ...datos, jornadas: datos.jornadas ?? [], sedesMen: datos.sedesMen ?? [] };
 }
 

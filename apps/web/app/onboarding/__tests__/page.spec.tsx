@@ -1327,6 +1327,27 @@ describe('Onboarding · paso 3 (varias sedes)', () => {
     },
   ];
 
+  it('si el MEN dice que hay sedes pero no llegan, reintenta y ofrece reintentar', async () => {
+    const datos = estado(3);
+    datos.sedes = [];
+    vi.mocked(getOnboarding).mockResolvedValue(datos);
+    // El establecimiento reporta 7 sedes pero el arreglo llega vacío: la consulta
+    // agregada del portal se cayó (o se pasó de tiempo). Es lo que dejaba el paso
+    // 3 sin propuestas al retomar el asistente.
+    vi.mocked(buscarColegioDane).mockResolvedValue({ ...DANE, sedes: 7, sedesMen: [] });
+
+    renderPagina();
+
+    await screen.findByRole('heading', { name: 'Sedes y jornadas', level: 1 });
+    // Dos intentos automáticos: el del efecto y su reintento.
+    await waitFor(() => expect(buscarColegioDane).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/No pudimos traer las sedes del MEN/)).toBeInTheDocument();
+
+    // «Reintentar» vuelve a pedirlas (y a reintentar una vez más).
+    await userEvent.click(screen.getByRole('button', { name: 'reintentar' }));
+    await waitFor(() => expect(buscarColegioDane).toHaveBeenCalledTimes(4));
+  });
+
   it('trae las sedes del MEN que faltan, completa la principal y esconde el bloque', async () => {
     const actual = estado(3);
     vi.mocked(getOnboarding).mockResolvedValue(actual);

@@ -48,6 +48,13 @@ const ORDEN_JORNADAS: Jornada[] = [
 const TTL_MS = 6 * 60 * 60 * 1000;
 /** El admin espera delante del botón: mejor fallar rápido que colgar la UI. */
 const TIMEOUT_MS = 8_000;
+/**
+ * La consulta de sedes es un `$group` sobre el dataset completo de matrícula: en
+ * frío el portal tarda 8-12 s (medido: 10,9 s la primera vez, 0,2 s ya cacheada)
+ * y con el timeout del establecimiento se cortaba sola, dejando el paso 3 sin
+ * sedes que proponer.
+ */
+const TIMEOUT_SEDES_MS = 20_000;
 /** Tope de entradas en memoria (evita crecer sin límite con códigos inventados). */
 const MAX_CACHE = 500;
 
@@ -212,7 +219,7 @@ export class DaneService {
     try {
       const respuesta = await fetch(url, {
         headers: cabeceras,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(TIMEOUT_SEDES_MS),
       });
       if (!respuesta.ok) return vacio;
       const cuerpo: unknown = await respuesta.json().catch(() => null);
