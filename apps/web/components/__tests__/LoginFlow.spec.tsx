@@ -218,6 +218,21 @@ describe('LoginFlow', () => {
     });
   });
 
+  it('al entrar se tira la sesión cacheada: no queda la del usuario anterior', async () => {
+    const cliente = nuevoCliente();
+    // Sesión vieja en caché (p. ej. otro usuario del mismo equipo).
+    cliente.setQueryData(['sesion'], { tipo: 'colegio', usuario: { id: 'viejo' } });
+    renderFlow(cliente);
+    await identificar(EMAIL);
+
+    await userEvent.type(screen.getByLabelText(/^contraseña/i), 'ClaveSegura123');
+    await userEvent.click(screen.getByRole('button', { name: /ingresar/i }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
+    // Se borra (no se invalida): el panel la vuelve a pedir y nunca pinta la ajena.
+    expect(cliente.getQueryData(['sesion'])).toBeUndefined();
+  });
+
   it('primer login (debeCambiarPassword) → redirige a /cambiar-password', async () => {
     vi.mocked(iniciarSesion).mockResolvedValue(loginOk(true));
     renderFlow();

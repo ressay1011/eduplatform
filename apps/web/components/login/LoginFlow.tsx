@@ -141,8 +141,12 @@ export function LoginFlow() {
           password,
           rememberMe: recordarme,
         });
-        // La sesión cambió: /me debe leerse fresco en el dashboard.
-        await queryClient.invalidateQueries({ queryKey: SESION_KEY });
+        // La sesión anterior no puede sobrevivir a la navegación: se tira la
+        // caché (sincrónico) y el panel la vuelve a pedir al montar. Antes se
+        // esperaba a `/me` aquí, con el botón en «Ingresando…» ~200 ms de más, y
+        // un `invalidateQueries` sin espera dejaría pintar la sesión cacheada
+        // del usuario anterior mientras llega la nueva.
+        queryClient.removeQueries({ queryKey: SESION_KEY });
         router.push(respuesta.usuario.debeCambiarPassword ? '/cambiar-password' : '/dashboard');
       } catch (err) {
         if (err instanceof ApiError && err.code === ErrorCodes.ACCOUNT_LOCKED) {
