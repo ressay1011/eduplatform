@@ -7,6 +7,9 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Fraunces, Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
+// Piezas M3 compartidas por varias pantallas (botones, campos, chips, toasts…).
+// La capa base va primero: este import depende de sus tokens.
+import './estilos/compartidos.css';
 import { Providers } from './providers';
 
 const fraunces = Fraunces({ subsets: ['latin'], display: 'swap', variable: '--font-fraunces' });

@@ -1,0 +1,1086 @@
+/* onboarding.css — asistente de configuración inicial (7 pasos): cabecera con
+ * progreso, tarjetas, rejillas, chips de jornada, bloque de sedes del MEN, pie
+ * de acciones y sus reglas responsive.
+ * Se importa en `app/onboarding/page.tsx`.
+ */
+
+/* ── Onboarding (wizard de configuración inicial) ───────────────────────────
+   Cabecera compacta de 60 px (paso + barra de 4 px) arriba de todo, sin rail
+   lateral: una sola columna centrada (máx. 1100 px).
+   Acciones: en escritorio y tableta el CTA va en la cabecera y una barra fija de
+   52 px al pie lleva solo «Guardar y salir»; en el teléfono (≤ 600 px) los dos
+   botones bajan al pie, apilados.
+   Colores por tokens de la Foundation (M3 · Roles), así el wizard cambia con
+   el tema del SO igual que el resto de la app. */
+/* Envoltura de la página: la cabecera vive fuera del cuerpo para poder quedarse
+   fija arriba mientras el contenido hace scroll. */
+.onb-pagina {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+}
+
+.onb-shell {
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+}
+
+/* Cabecera compacta (opción A): el paso y su avance se leen arriba, igual en
+   móvil y en escritorio. */
+.onb-cab {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--md-sys-color-surface);
+  box-shadow: 0 1px 0 var(--edu-borde-tarjeta);
+}
+
+.onb-cab-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 56px;
+  padding: 0 12px 0 8px;
+}
+
+.onb-cab-atras {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 16px/1 var(--md-ref-typeface-plain);
+  cursor: pointer;
+}
+
+.onb-cab-atras:hover {
+  background: var(--edu-hover);
+}
+
+.onb-cab-meta {
+  margin: 0;
+  color: var(--md-sys-color-on-surface);
+  font: 500 13px/18px var(--md-ref-typeface-plain);
+}
+
+.onb-cab-meta strong {
+  font-weight: 700;
+}
+
+/* Simétrico del botón de atrás: mantiene el texto centrado. */
+.onb-cab-hueco {
+  width: 40px;
+  height: 1px;
+}
+
+.onb-barra {
+  height: 4px;
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.onb-barra-relleno {
+  display: block;
+  height: 100%;
+  background: var(--md-sys-color-primary);
+  transition: width 200ms ease;
+}
+
+.onb-marca {
+  margin: 0;
+  color: var(--md-sys-color-primary);
+  font: 600 16px/24px var(--md-ref-typeface-plain);
+  text-align: center;
+}
+
+/* «Guardar y salir»: acción secundaria del pie. */
+.onb-salir {
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--md-sys-color-primary);
+  font: 600 13px/20px var(--md-ref-typeface-plain);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.onb-salir:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent);
+}
+
+.onb-salir:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.onb-main {
+  margin: 0 auto;
+  /* 92 px al pie: deja sitio a la barra fija de 52 px sin tapar contenido. */
+  padding: 32px 64px 92px;
+  max-width: 1100px;
+  touch-action: pan-y pinch-zoom;
+}
+
+.onb-titulo {
+  margin: 0 0 6px;
+  font: 600 28px/36px var(--font-fraunces, Georgia, serif);
+}
+
+.onb-bajada {
+  margin: 0 0 24px;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 14px/20px var(--md-ref-typeface-plain);
+}
+
+.onb-aviso {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  font: 500 13px/20px var(--md-ref-typeface-plain);
+}
+
+.onb-card {
+  box-shadow: 0 0 0 1px var(--edu-borde-tarjeta);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--edu-superficie);
+}
+
+.onb-card--pendiente {
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 14px/22px var(--md-ref-typeface-plain);
+}
+
+.onb-card-titulo {
+  margin: 8px 0 0;
+  font: 600 16px/24px var(--md-ref-typeface-plain);
+}
+
+.onb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.onb-grid--angosto {
+  grid-template-columns: 160px;
+}
+
+/* Campos de nombre largo: ocupan las dos columnas del formulario. */
+.onb-campo-ancho {
+  grid-column: 1 / -1;
+}
+
+/* Paso 1: el formulario aparece cuando el código DANE se resuelve. */
+.onb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* Calendario y año lectivo en la misma fila: chips a la izquierda, año a la
+   derecha; los dos bloques miden 56 px de alto y quedan alineados por abajo. */
+.onb-fila-calendario {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.onb-fila-calendario .onb-anio {
+  width: 160px;
+}
+
+.onb-etiqueta {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 500 12px/16px var(--md-ref-typeface-plain);
+}
+
+/* Error de un grupo de campos (calendario, períodos) que no es un TextField. */
+.onb-error {
+  margin: 6px 0 0;
+  color: var(--md-sys-color-error);
+  font: 400 12px/16px var(--md-ref-typeface-plain);
+}
+
+.onb-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.onb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--edu-borde-control);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font: 500 13px/1 var(--md-ref-typeface-plain);
+  cursor: pointer;
+}
+
+.onb-chip--on {
+  border-color: transparent;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.onb-chip input {
+  margin: 0;
+  accent-color: var(--md-sys-color-primary);
+}
+
+.onb-nota {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 13px/20px var(--md-ref-typeface-plain);
+}
+
+.onb-periodos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.onb-periodo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-lowest);
+  font: 500 13px/18px var(--md-ref-typeface-plain);
+}
+
+/* Deja sitio al «Quitar» de la esquina en títulos largos. */
+.onb-periodo strong {
+  padding-right: 72px;
+}
+
+.onb-periodo label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 12px/16px var(--md-ref-typeface-plain);
+}
+
+.onb-periodo input,
+.onb-campo select {
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--edu-borde-control);
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font: 400 13px/20px var(--md-ref-typeface-plain);
+}
+
+/* Campo con error: mismo rojo que los TextField, también para los date. */
+.onb-periodo input.onb-input--error {
+  border-color: var(--md-sys-color-error);
+  box-shadow: 0 0 0 1px var(--md-sys-color-error);
+  color: var(--md-sys-color-error);
+}
+
+/* Quitar un período: esquina superior derecha, en color de error. */
+.onb-periodo-quitar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--md-sys-color-error);
+  font: 500 12px/16px var(--md-ref-typeface-plain);
+  cursor: pointer;
+}
+
+.onb-periodo-quitar:hover:not(:disabled) {
+  background: var(--md-sys-color-error-container);
+}
+
+.onb-periodo-quitar:disabled {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.onb-periodos-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.onb-agregar-periodo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: 18px;
+  background: transparent;
+  color: var(--md-sys-color-primary);
+  font: 500 13px/18px var(--md-ref-typeface-plain);
+  cursor: pointer;
+}
+
+.onb-agregar-periodo:hover:not(:disabled) {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.onb-agregar-periodo:disabled {
+  color: var(--md-sys-color-on-surface-variant);
+  border-color: var(--md-sys-color-outline-variant);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Paso 3: sedes guardadas, agregar y eliminar. */
+.onb-sedes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.onb-sedes-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.onb-eliminar-sede {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--md-sys-color-error);
+  font: 500 13px/18px var(--md-ref-typeface-plain);
+  cursor: pointer;
+}
+
+.onb-eliminar-sede:hover:not(:disabled) {
+  background: var(--md-sys-color-error-container);
+}
+
+.onb-eliminar-sede:disabled {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.onb-eliminar-sede--confirmar {
+  background: var(--md-sys-color-error-container);
+  font-weight: 600;
+}
+
+/* Paso 3: sedes que publica el MEN. Bloque compacto con la lista bajo demanda
+   (maqueta `docs/diseno/onboarding/sedes-men.html`, variante B). */
+.onb-men {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px dashed var(--md-sys-color-outline);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container-lowest);
+}
+
+.onb-men-cab {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.onb-men-tit {
+  margin: 0;
+  font: 600 14px/20px var(--md-ref-typeface-plain);
+}
+
+.onb-men-sub {
+  margin: 2px 0 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 12px/17px var(--md-ref-typeface-plain);
+}
+
+.onb-men-acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.onb-men-ver {
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--md-sys-color-primary);
+  font: 500 13px/18px var(--md-ref-typeface-plain);
+  cursor: pointer;
+}
+
+.onb-men-ver:hover {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.onb-men-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--md-sys-color-surface-container-high);
+}
+
+.onb-men-lista li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--md-sys-color-surface-container-high);
+}
+
+.onb-men-lista li:last-child {
+  border-bottom: 0;
+}
+
+.onb-men-nombre {
+  display: block;
+  font: 500 13px/18px var(--md-ref-typeface-plain);
+}
+
+.onb-men-meta {
+  display: block;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 12px/16px var(--md-ref-typeface-plain);
+}
+
+.onb-men-estado {
+  flex: 0 0 auto;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 500 12px/16px var(--md-ref-typeface-plain);
+}
+
+.onb-sede-dane {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 12px/17px var(--md-ref-typeface-plain);
+}
+
+.onb-sede-dane strong {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.onb-men-nota {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 11px/16px var(--md-ref-typeface-plain);
+}
+@media (max-width: 600px) {
+  .onb-men-cab {
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .onb-men-acciones {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 600px) {
+  .onb-men-acciones .m3-btn {
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 600px) {
+  .onb-fila-calendario {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+}
+@media (max-width: 600px) {
+  .onb-fila-calendario > div {
+    width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .onb-fila-calendario .onb-opciones {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .onb-fila-calendario .onb-anio {
+    width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .onb-periodos-acciones {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}
+@media (max-width: 600px) {
+  .onb-sedes-acciones {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (max-width: 600px) {
+  .onb-sedes-acciones .onb-agregar-periodo {
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (max-width: 600px) {
+  .onb-agregar-periodo {
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (max-width: 600px) {
+  .onb-periodos-acciones .onb-nota {
+    text-align: center;
+  }
+}
+
+.onb-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 500 12px/16px var(--md-ref-typeface-plain);
+}
+
+.onb-nivel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.onb-resumen {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.onb-resumen > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container-lowest);
+}
+
+.onb-resumen strong {
+  font: 600 24px/32px var(--font-fraunces, Georgia, serif);
+}
+
+.onb-resumen span {
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 12px/16px var(--md-ref-typeface-plain);
+}
+
+.onb-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onb-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-lowest);
+}
+
+.onb-checklist li.hecho span {
+  color: var(--md-sys-color-primary);
+}
+
+.onb-checklist strong {
+  font: 600 13px/18px var(--md-ref-typeface-plain);
+}
+
+.onb-checklist p {
+  margin: 2px 0 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 12px/16px var(--md-ref-typeface-plain);
+}
+
+/* Barra de acciones al pie. En escritorio y tablet lleva solo «Guardar y salir»
+   a la izquierda (el CTA vive en la cabecera); en móvil se apila con el CTA. */
+.onb-footer {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  margin: 0;
+  padding: 0 24px;
+  background: var(--md-sys-color-surface);
+  box-shadow: 0 -1px 0 var(--edu-borde-tarjeta);
+}
+
+.onb-acciones {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.onb-cargando {
+  display: grid;
+  place-items: center;
+  gap: 16px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 32px;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  text-align: center;
+  font: 400 14px/20px var(--md-ref-typeface-plain);
+}
+
+/* Bienvenida del colegio recién creado: antes del paso 1 y fuera del contador.
+   En escritorio es una tarjeta de 500 px centrada; en móvil, el mismo bloque
+   sin marco y centrado en vertical. */
+.onb-bienvenida {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 40px 24px;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+}
+
+.onb-bienvenida-card {
+  width: 100%;
+  max-width: 500px;
+  padding: 34px 32px;
+  border-radius: 28px;
+  background: var(--md-sys-color-surface-container-low);
+  box-shadow: 0 0 0 1px var(--md-sys-color-outline-variant);
+}
+
+.onb-saludo {
+  margin: 26px 0 0;
+  font:
+    600 26px/32px var(--font-fraunces),
+    'Fraunces',
+    Georgia,
+    serif;
+}
+
+.onb-saludo-sub {
+  margin: 10px 0 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 13px/20px var(--md-ref-typeface-plain);
+}
+
+.onb-bienvenida-titulo {
+  margin: 22px 0 10px;
+  color: var(--md-sys-color-on-surface);
+  font: 600 13px/18px var(--md-ref-typeface-plain);
+}
+
+.onb-necesita {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onb-necesita li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--md-sys-color-on-surface);
+  font: 500 13px/18px var(--md-ref-typeface-plain);
+}
+
+.onb-punto {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font: 600 11px/1 var(--md-ref-typeface-plain);
+}
+
+.onb-bienvenida-pie {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  margin-top: 24px;
+}
+
+.onb-enlace {
+  border: 0;
+  background: none;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 500 12px/18px var(--md-ref-typeface-plain);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Diálogo de salida sin código DANE: dos acciones, foco atrapado. */
+.onb-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--md-sys-color-scrim) 42%, transparent);
+}
+
+.onb-dialogo {
+  width: 100%;
+  max-width: 420px;
+  padding: 22px 20px 14px;
+  border-radius: 24px;
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: 0 10px 28px color-mix(in srgb, black 28%, transparent);
+}
+
+.onb-dialogo h2 {
+  margin: 0 0 10px;
+  font: 600 17px/24px var(--md-ref-typeface-plain);
+}
+
+.onb-dialogo p {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 13px/19px var(--md-ref-typeface-plain);
+}
+
+.onb-dialogo-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+/* Varios avisos a la vez: se apilan y el más nuevo queda al frente (abajo),
+   en vez de quedar tapado por el anterior. */
+.m3-toast-pila {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(420px, calc(100vw - 32px));
+}
+
+.m3-toast-pila .m3-toast {
+  position: static;
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .m3-toast-pila {
+    top: calc(60px + 12px);
+    bottom: auto;
+    left: 16px;
+    right: 16px;
+    width: auto;
+  }
+}
+
+.onb-card-cabecera {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.onb-contador {
+  color: var(--md-sys-color-on-surface-variant);
+  font: 500 12px/16px var(--md-ref-typeface-plain);
+}
+
+.onb-tabla-envoltura {
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-lowest);
+}
+
+.onb-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 13px/18px var(--md-ref-typeface-plain);
+}
+
+.onb-tabla th {
+  padding: 10px 12px;
+  border-bottom: 1px solid
+    var(--md-sys-color-outline-variant, var(--md-sys-color-surface-container-highest));
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: left;
+  font: 600 11px/16px var(--md-ref-typeface-plain);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.onb-tabla td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--md-sys-color-surface-container);
+  vertical-align: middle;
+}
+
+.onb-tabla tr:last-child td {
+  border-bottom: 0;
+}
+
+.onb-celda-detalle {
+  display: block;
+  color: var(--md-sys-color-on-surface-variant);
+  font: 400 12px/16px var(--md-ref-typeface-plain);
+}
+
+.onb-tabla--csv td:nth-child(5) {
+  min-width: 220px;
+}
+
+.onb-chip--solo {
+  background: var(--md-sys-color-surface-container);
+  border-color: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: default;
+}
+
+.onb-chip--ok {
+  background: var(--md-sys-color-success-container);
+  border-color: transparent;
+  color: var(--edu-on-exito);
+  cursor: default;
+}
+
+.onb-chip--error {
+  height: auto;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-color: var(--md-sys-color-error);
+  background: transparent;
+  color: var(--md-sys-color-error);
+  white-space: normal;
+  cursor: default;
+  text-align: left;
+}
+
+.onb-quitar {
+  border: 0;
+  background: none;
+  color: var(--md-sys-color-error);
+  font: 500 12px/18px var(--md-ref-typeface-plain);
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.onb-quitar:hover {
+  background: var(--md-sys-color-error-container);
+}
+
+.onb-credencial {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font: 400 13px/20px var(--md-ref-typeface-plain);
+}
+
+.onb-credencial p {
+  margin: 0;
+}
+
+.onb-credencial code {
+  align-self: flex-start;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-primary);
+  font:
+    600 15px/20px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: 0.04em;
+}
+
+.onb-archivo-fila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.onb-archivo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px dashed var(--edu-borde-control);
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-primary);
+  font: 500 13px/20px var(--md-ref-typeface-plain);
+  cursor: pointer;
+}
+
+.onb-archivo input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.onb-resultado {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container-lowest);
+  font: 400 13px/20px var(--md-ref-typeface-plain);
+}
+
+.onb-resultado p {
+  margin: 0;
+}
+
+.onb-resultado ul {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--md-sys-color-error);
+}
+@media (max-width: 600px) {
+  .onb-main {
+    /* La barra del pie mide lo mismo en tableta que en escritorio: 92 px. */
+    padding: 20px 20px 92px;
+  }
+}
+@media (max-width: 600px) {
+  .onb-titulo {
+    font:
+      600 23px/29px var(--font-fraunces),
+      'Fraunces',
+      Georgia,
+      serif;
+  }
+}
+@media (max-width: 600px) {
+  .onb-bienvenida {
+    padding: 26px 24px calc(24px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 600px) {
+  .onb-bienvenida-card {
+    max-width: none;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
+@media (max-width: 600px) {
+  .onb-saludo {
+    margin-top: 22px;
+  }
+}
+@media (max-width: 600px) {
+  .onb-bienvenida-pie {
+    margin-top: 22px;
+  }
+}
+@media (max-width: 600px) {
+  .onb-grid,
+  .onb-periodos,
+  .onb-resumen {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .onb-main {
+    padding-bottom: calc(124px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 600px) {
+  .onb-footer {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    height: auto;
+    padding: 8px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 600px) {
+  .onb-acciones {
+    width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .onb-acciones .m3-btn {
+    width: 100%;
+  }
+}

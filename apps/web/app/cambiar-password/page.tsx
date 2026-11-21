@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import '../estilos/autenticacion.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { ErrorBanner } from '@/components/ErrorBanner';
 import { M3Button } from '@/components/M3Button';

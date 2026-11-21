@@ -67,6 +67,9 @@ import {
 } from '@/lib/matriculas';
 import { gestoDePaso, necesitaBienvenida } from '@/lib/onboarding-movil';
 
+// Estilos propios del asistente (todo lo `.onb-*`).
+import './onboarding.css';
+
 const PASOS = [
   'Colegio',
   'Calendario',

@@ -1,0 +1,110 @@
+/* autenticacion.css — login (dos pasos) y cambio de contraseña: tarjeta
+ * centrada, pie de acciones y tarjeta de cuenta bloqueada.
+ * Lo importan `app/login/page.tsx` y `app/cambiar-password/page.tsx`.
+ */
+
+.step-titulo {
+  margin: 0 0 8px 0;
+}
+
+.step-subtitulo {
+  margin: 0 0 24px 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.strong-on-surface {
+  color: var(--md-sys-color-on-surface);
+}
+
+.fila-recordar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-volver {
+  margin: 0 0 8px -12px;
+  height: 36px;
+}
+
+.btn-olvide {
+  height: 32px;
+  padding: 0 8px;
+}
+
+/* === Bloqueada === */
+.locked-card {
+  text-align: center;
+}
+
+.locked-icon {
+  width: 80px;
+  height: 80px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-error);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 24px;
+}
+
+.locked-icon .material-symbols-outlined {
+  font-size: 40px;
+}
+
+.locked-info {
+  background: var(--md-sys-color-surface-container);
+  padding: 16px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  margin: 0 0 24px 0;
+}
+
+/* Texto de la tarjeta de bloqueo (antes con estilos inline). */
+.locked-titulo {
+  margin: 0 0 8px 0;
+}
+
+.locked-bajada {
+  color: var(--md-sys-color-on-surface-variant);
+  margin: 0 0 24px 0;
+}
+
+.locked-info .locked-nota {
+  margin: 0;
+}
+
+/* === Cambio de contraseña: reglas en vivo === */
+.reglas-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+  margin: 8px 16px 0 16px;
+}
+
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) and (max-height: 720px) {
+  .step-subtitulo {
+    margin-bottom: 16px;
+  }
+}
+@media (max-width: 600px) and (max-height: 620px) {
+  .step-titulo {
+    margin-bottom: 4px;
+  }
+}
+@media (max-width: 600px) and (max-height: 620px) {
+  .step-subtitulo {
+    margin-bottom: 10px;
+  }
+}
