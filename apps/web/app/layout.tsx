@@ -6,6 +6,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Fraunces, Inter, JetBrains_Mono } from 'next/font/google';
+import { PALETA_TTL_MS } from '@/lib/branding';
 import './globals.css';
 // Piezas M3 compartidas por varias pantallas (botones, campos, chips, toasts…).
 // La capa base va primero: este import depende de sus tokens.
@@ -28,7 +29,11 @@ const jetbrainsMono = JetBrains_Mono({
  */
 const SCRIPT_MARCA =
   "(function(){try{var g=localStorage.getItem('eduplatform.branding');if(!g)return;" +
-  'var p=JSON.parse(g).paleta;if(!p)return;' +
+  'var d=JSON.parse(g);' +
+  // Misma caducidad que `lib/branding.ts` (PALETA_TTL_MS): sin esto, un equipo
+  // compartido pintaba el primer frame con los colores del colegio anterior.
+  `if(typeof d.vistoEn!=='number'||Date.now()-d.vistoEn>${PALETA_TTL_MS})return;` +
+  'var p=d.paleta;if(!p)return;' +
   "var r=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?p.oscuro:p.claro;" +
   'if(!r)return;var e=document.documentElement.style;for(var k in r){var v=r[k];' +
   "if(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)){" +
