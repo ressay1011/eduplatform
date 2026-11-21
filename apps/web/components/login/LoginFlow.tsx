@@ -275,9 +275,6 @@ export function LoginFlow() {
                   <h2 id="paso1-titulo" className="m3-headline-small step-titulo">
                     Iniciar sesión
                   </h2>
-                  <p className="m3-body-medium step-subtitulo">
-                    Escribe el usuario que te dio tu colegio.
-                  </p>
 
                   {avisos.banner !== null ? (
                     <ErrorBanner titulo="No pudimos iniciar sesión" mensaje={avisos.banner} />

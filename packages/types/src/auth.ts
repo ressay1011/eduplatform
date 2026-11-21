@@ -8,22 +8,6 @@ import type { EstadoColegio, RolPlataforma } from './entities/enums';
 import type { PaletaColegio } from './branding';
 
 /**
- * Correo electrónico (normalizado a minúsculas y sin espacios).
- * El login unificado identifica el colegio por lo que va después de la @.
- */
-export const EmailSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  // Zod 4 deprecó `z.string().email()`: el formato vive en `z.email()` y el
-  // recorte previo se conserva con `pipe`.
-  .pipe(z.email('Correo electrónico inválido').max(254));
-
-/**
- * Request del login multipasos (paso 2).
- * El colegio ya se resolvió en el paso 1 a partir del dominio del correo.
- */
-/**
  * Código del colegio: su identificador estable, el que va en el usuario
  * (`admin@juanaArias` → `juanaArias`). Lo crea el administrador de plataforma y
  * nunca se edita.
@@ -39,7 +23,6 @@ export const CodigoColegioSchema = z
     /^[A-Za-z0-9Ññ](?:[A-Za-z0-9Ññ-]{1,30}[A-Za-z0-9Ññ])$/,
     'Usa letras, números y guiones (3–32 caracteres, sin empezar/terminar en guion)',
   );
-export type CodigoColegio = z.infer<typeof CodigoColegioSchema>;
 
 /**
  * Nombre de usuario: el identificador de acceso del personal del colegio.
@@ -99,15 +82,6 @@ export type LoginRequest = z.input<typeof LoginRequestSchema>;
  * Dominio de correo institucional del colegio (lo que va después de la @).
  * Único por colegio: es la llave para resolver el tenant en el login.
  */
-
-/**
- * Paso 1 del login sin pista: solo el identificador, para resolver el
- * colegio por el dominio heredado (`admin@colegio.edu.co`).
- */
-export const IdentificarColegioRequestSchema = z.object({
-  usuario: UsuarioSchema,
-});
-export type IdentificarColegioRequest = z.infer<typeof IdentificarColegioRequestSchema>;
 
 /**
  * Cambio de contraseña (primer login o reset por admin).

@@ -20,7 +20,7 @@ export const CodigoDaneSchema = z
   .regex(/^\d{12}$/, 'El código DANE tiene 12 dígitos');
 
 /** Período académico tal como llega del wizard (fechas ISO sin hora). */
-export const PeriodoOnboardingSchema = z.object({
+const PeriodoOnboardingSchema = z.object({
   numero: z.number().int().min(1).max(4),
   nombre: z.string().trim().min(3).max(40),
   fechaInicio: FECHA_ISO,
@@ -245,14 +245,14 @@ export interface SedeOnboarding {
   jornadas: Jornada[];
 }
 
-export interface PeriodoOnboarding {
+interface PeriodoOnboarding {
   numero: number;
   nombre: string;
   fechaInicio: string;
   fechaFin: string;
 }
 
-export interface ColegioOnboarding {
+interface ColegioOnboarding {
   id: string;
   nombre: string;
   /** Nombre completo del MEN para certificados y actas (NULL en colegios viejos). */
@@ -271,7 +271,7 @@ export interface ColegioOnboarding {
   jornadasMen: Jornada[];
 }
 
-export interface AnioLectivoOnboarding {
+interface AnioLectivoOnboarding {
   id: string;
   anio: number;
   fechaInicio: string;
@@ -279,7 +279,7 @@ export interface AnioLectivoOnboarding {
 }
 
 /** Ítem del checklist «Completa tu colegio» (dashboard y paso 6). */
-export interface ChecklistOnboardingItem {
+interface ChecklistOnboardingItem {
   clave: string;
   titulo: string;
   detalle: string;

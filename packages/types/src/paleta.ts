@@ -26,7 +26,7 @@ export const SEMILLAS_EDUPLATFORM = {
   terciario: '#735471',
 } as const;
 
-export interface SemillasColegio {
+interface SemillasColegio {
   primario?: string | null | undefined;
   secundario?: string | null | undefined;
   terciario?: string | null | undefined;
