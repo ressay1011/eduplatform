@@ -20,10 +20,10 @@ import type {
   UsuarioListado,
 } from '@eduplatform/types';
 
-const { mockPush } = vi.hoisted(() => ({ mockPush: vi.fn() }));
+const { mockPush, mockReplace } = vi.hoisted(() => ({ mockPush: vi.fn(), mockReplace: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, replace: vi.fn() }),
+  useRouter: () => ({ push: mockPush, replace: mockReplace }),
 }));
 
 vi.mock('@/lib/api', () => {
@@ -702,19 +702,15 @@ describe('Onboarding · paso 1 (identidad)', () => {
     expect(cerrarSesion).not.toHaveBeenCalled();
   });
 
-  it('«Guardar y salir» con el onboarding ya cerrado sí va al panel', async () => {
-    const cerrado = { ...estado(1), completado: true };
-    vi.mocked(getOnboarding).mockResolvedValue(cerrado);
-    vi.mocked(guardarColegioOnboarding).mockResolvedValue(cerrado);
-    vi.mocked(guardarPasoOnboarding).mockResolvedValue(cerrado);
+  it('con el onboarding cerrado, /onboarding manda al panel sin pintar el asistente', async () => {
+    vi.mocked(getOnboarding).mockResolvedValue({ ...estado(1), completado: true });
     renderPagina();
 
-    await screen.findByLabelText('Nombre');
-    await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
-    await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
-
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
-    expect(cerrarSesion).not.toHaveBeenCalled();
+    // `replace`: el asistente no se queda en el historial.
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/dashboard'));
+    expect(mockPush).not.toHaveBeenCalledWith('/dashboard');
+    expect(screen.queryByLabelText('Código DANE')).toBeNull();
+    expect(screen.getByText('Abriendo el panel…')).toBeInTheDocument();
   });
 
   it('«Guardar y salir» con errores ofrece cerrar la sesión en vez de atrapar al admin', async () => {
@@ -1995,7 +1991,11 @@ describe('Onboarding · paso 7 (resumen)', () => {
   it('«Entrar al dashboard» pregunta antes de cerrar el asistente', async () => {
     const datos = estado(7);
     vi.mocked(getOnboarding).mockResolvedValue(datos);
-    vi.mocked(finalizarOnboarding).mockResolvedValue({ completado: true, estado: datos });
+    // La API devuelve el estado ya cerrado: de ahí sale la redirección.
+    vi.mocked(finalizarOnboarding).mockResolvedValue({
+      completado: true,
+      estado: { ...datos, completado: true },
+    });
 
     renderPagina();
 
@@ -2012,6 +2012,7 @@ describe('Onboarding · paso 7 (resumen)', () => {
     await userEvent.click(screen.getByRole('button', { name: /entrar al dashboard/i }));
     await userEvent.click(await screen.findByRole('button', { name: /sí, terminar/i }));
     await waitFor(() => expect(finalizarOnboarding).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
+    // La navegación la hace el efecto de «completado», con `replace`.
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/dashboard'));
   });
 });

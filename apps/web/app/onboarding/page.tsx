@@ -1458,10 +1458,6 @@ export default function OnboardingPage() {
       // `GuardiaAcceso` devuelve al asistente mientras el onboarding no esté
       // cerrado, así que enviar a /dashboard no sacaba de aquí: la sesión se
       // cierra y el admin vuelve por donde iba cuando entre otra vez.
-      if (data?.completado === true) {
-        router.push('/dashboard');
-        return;
-      }
       await salirDeLaCuenta();
     } catch (e) {
       // Un rechazo de validación de la API tampoco puede dejar al admin atrapado.
@@ -1618,8 +1614,8 @@ export default function OnboardingPage() {
     setAviso(null);
     try {
       const resultado = await finalizarOnboarding();
+      // Al quedar `completado`, el efecto de arriba manda al panel.
       qc.setQueryData(['onboarding'], resultado.estado);
-      router.push('/dashboard');
     } catch (e) {
       setAviso(e instanceof ApiError ? e.message : 'No se pudo finalizar.');
     } finally {
@@ -1808,6 +1804,16 @@ export default function OnboardingPage() {
     if (exito !== null) setSelloExito(++selloRef.current);
   }, [exito]);
 
+  /**
+   * Con el onboarding cerrado, `/onboarding` no tiene nada que hacer: se manda al
+   * panel. Cuenta también cuando se cierra desde aquí (paso 7), así que esa
+   * navegación vive en un solo sitio. `replace` y no `push`: el asistente no
+   * debe quedar en el historial, o la flecha de atrás volvería a él y rebotaría.
+   */
+  useEffect(() => {
+    if (data?.completado === true) router.replace('/dashboard');
+  }, [data?.completado, router]);
+
   const toasts = [
     ...(aviso === null
       ? []
@@ -1848,6 +1854,14 @@ export default function OnboardingPage() {
       <main className="onb-cargando">
         <p>No pudimos cargar la configuración del colegio.</p>
         <M3Button onClick={() => router.push('/dashboard')}>Volver al dashboard</M3Button>
+      </main>
+    );
+  }
+
+  if (data.completado) {
+    return (
+      <main className="onb-cargando" aria-live="polite">
+        Abriendo el panel…
       </main>
     );
   }
