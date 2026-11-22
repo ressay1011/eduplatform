@@ -2934,17 +2934,17 @@ export default function OnboardingPage() {
           >
             <h2 id="onb-dialogo-titulo">
               {salida === 'confirmar'
-                ? '¿Guardar y salir?'
+                ? '¿Seguro que deseas salir?'
                 : salida === 'sin-colegio'
                   ? '¿Salir sin vincular el colegio?'
                   : '¿Salir sin guardar este paso?'}
             </h2>
             <p>
               {salida === 'confirmar'
-                ? mensajeDeSalida(paso)
+                ? 'Se cerrará la sesión.'
                 : salida === 'sin-colegio'
-                  ? 'No has ingresado un código DANE, así que el colegio todavía no está creado. Si sales ahora se cierra tu sesión; podrás retomar la configuración cuando entres de nuevo.'
-                  : 'Falta información obligatoria de este paso (jornadas, cursos, calendario o períodos), así que todavía no se puede guardar. Si sales ahora se cierra tu sesión y podrás continuar la configuración donde la dejaste; lo que ya guardaste en pasos anteriores se conserva.'}
+                  ? 'Sin código DANE el colegio no está creado. Se cierra la sesión y retomas cuando entres.'
+                  : 'Falta información de este paso, así que no se guarda. Se cierra la sesión y lo ya guardado se conserva.'}
             </p>
             <div className="onb-dialogo-acciones">
               <M3Button variante="text" onClick={seguirAqui}>
@@ -2963,24 +2963,6 @@ export default function OnboardingPage() {
       )}
     </div>
   );
-}
-
-/**
- * Qué pasa al confirmar «Guardar y salir», según el paso: el diálogo no puede
- * prometer un guardado que ese paso no hace (del 4 en adelante no hay datos en
- * el formulario; lo creado ya está en el servidor).
- */
-function mensajeDeSalida(paso: number): string {
-  switch (paso) {
-    case 1:
-      return 'Se guardan los datos del colegio y se cierra tu sesión. Al volver, sigues en el calendario con lo que ya llevas configurado.';
-    case 2:
-      return 'Se guardan el calendario y los períodos, y se cierra tu sesión. Al volver, sigues en las sedes.';
-    case 3:
-      return 'Se guarda la sede que tienes abierta y se cierra tu sesión. Las demás sedes ya guardadas se conservan.';
-    default:
-      return 'Se cierra tu sesión. En este paso no hay nada que guardar: lo que ya configuraste se conserva y vuelves por donde ibas.';
-  }
 }
 
 function tituloDe(paso: number): string {

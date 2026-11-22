@@ -690,8 +690,8 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     // El diálogo dice qué va a pasar y nada se manda hasta confirmar.
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText('¿Guardar y salir?')).toBeInTheDocument();
-    expect(screen.getByText(/Se guardan los datos del colegio/)).toBeInTheDocument();
+    expect(screen.getByText('¿Seguro que deseas salir?')).toBeInTheDocument();
+    expect(screen.getByText('Se cerrará la sesión.')).toBeInTheDocument();
     expect(guardarColegioOnboarding).not.toHaveBeenCalled();
     expect(cerrarSesion).not.toHaveBeenCalled();
 
