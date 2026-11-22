@@ -234,11 +234,10 @@ export default function OnboardingPage() {
   /** Bienvenida del colegio recién creado: se decide una sola vez, al cargar. */
   const [bienvenida, setBienvenida] = useState(false);
   /**
-   * Aviso antes de cerrar la sesión: `sin-colegio` cuando el paso 1 no tiene
-   * código DANE (el colegio no existe todavía) e `incompleto` cuando el paso
-   * abierto no se puede guardar y el admin decide salir igual.
+   * Aviso antes de cerrar la sesión: `confirmar` cuando el paso está completo,
+   * `sin-guardar` cuando no hay nada que guardar (paso a medias o sin colegio).
    */
-  const [salida, setSalida] = useState<'sin-colegio' | 'incompleto' | 'confirmar' | null>(null);
+  const [salida, setSalida] = useState<'sin-guardar' | 'confirmar' | null>(null);
 
   // Paso 1
   const [colegio, setColegio] = useState({
@@ -1370,25 +1369,24 @@ export default function OnboardingPage() {
   }
 
   /**
-   * «Guardar y salir» no guarda de una: guardar y cerrar la sesión no se deshace,
-   * así que primero abre el diálogo con lo que va a pasar. Si el paso está
-   * completo el diálogo pide confirmación; si le falta algo manda al aviso de
-   * siempre («Salir sin guardar»), sin atrapar al admin.
+   * «Guardar y salir» no guarda de una: cerrar la sesión no se deshace, así que
+   * primero abre el diálogo. Si el paso está completo pide confirmación; si le
+   * falta algo avisa de que no se guarda —sin atrapar al admin— y deja salir.
    */
   function pedirSalida(): void {
     setAviso(null);
     if (paso === 1 && !formHabilitado) {
-      setSalida('sin-colegio');
+      setSalida('sin-guardar');
       return;
     }
     const problemas = paso === 1 ? validarIdentidad() : paso === 2 ? validarCalendario() : {};
     setErrores(problemas);
     if (Object.keys(problemas).length > 0) {
-      setSalida('incompleto');
+      setSalida('sin-guardar');
       return;
     }
     if (paso === 3 && sede.jornadas.length === 0) {
-      setSalida('incompleto');
+      setSalida('sin-guardar');
       return;
     }
     setSalida('confirmar');
@@ -1401,7 +1399,7 @@ export default function OnboardingPage() {
   async function salir(): Promise<void> {
     setAviso(null);
     if (paso === 1 && !formHabilitado) {
-      setSalida('sin-colegio');
+      setSalida('sin-guardar');
       return;
     }
     setGuardando(true);
@@ -1410,7 +1408,7 @@ export default function OnboardingPage() {
         const problemas = validarIdentidad();
         setErrores(problemas);
         if (Object.keys(problemas).length > 0) {
-          setSalida('incompleto');
+          setSalida('sin-guardar');
           return;
         }
         aplicar(await mutColegio.mutateAsync(guardadoRef.current), 1);
@@ -1418,7 +1416,7 @@ export default function OnboardingPage() {
         const problemas = validarCalendario();
         setErrores(problemas);
         if (Object.keys(problemas).length > 0) {
-          setSalida('incompleto');
+          setSalida('sin-guardar');
           return;
         }
         aplicar(
@@ -1431,7 +1429,7 @@ export default function OnboardingPage() {
         );
       } else if (paso === 3) {
         if (sede.jornadas.length === 0) {
-          setSalida('incompleto');
+          setSalida('sin-guardar');
           return;
         }
         // Se manda el formulario completo: el repositorio escribe `null` en lo
@@ -1459,7 +1457,7 @@ export default function OnboardingPage() {
     } catch (e) {
       // Un rechazo de validación de la API tampoco puede dejar al admin atrapado.
       if (e instanceof ApiError && (e.status === 400 || e.status === 422)) {
-        setSalida('incompleto');
+        setSalida('sin-guardar');
       } else {
         setAviso(e instanceof ApiError ? e.message : 'No se pudo guardar. Intenta de nuevo.');
       }
@@ -2932,19 +2930,11 @@ export default function OnboardingPage() {
             aria-labelledby="onb-dialogo-titulo"
             ref={dialogoRef}
           >
-            <h2 id="onb-dialogo-titulo">
-              {salida === 'confirmar'
-                ? '¿Seguro que deseas salir?'
-                : salida === 'sin-colegio'
-                  ? '¿Salir sin vincular el colegio?'
-                  : '¿Salir sin guardar este paso?'}
-            </h2>
+            <h2 id="onb-dialogo-titulo">¿Seguro que deseas salir?</h2>
             <p>
               {salida === 'confirmar'
                 ? 'Se cerrará la sesión.'
-                : salida === 'sin-colegio'
-                  ? 'Sin código DANE el colegio no está creado. Se cierra la sesión y retomas cuando entres.'
-                  : 'Falta información de este paso, así que no se guarda. Se cierra la sesión y lo ya guardado se conserva.'}
+                : 'Paso incompleto, no se guardará y se cerrará la sesión.'}
             </p>
             <div className="onb-dialogo-acciones">
               <M3Button variante="text" onClick={seguirAqui}>

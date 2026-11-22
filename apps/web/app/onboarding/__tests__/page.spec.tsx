@@ -728,7 +728,9 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     // El campo queda marcado, pero la salida no se bloquea: se ofrece cerrar sesión.
     expect(await screen.findByText(/Correo inválido/i)).toBeInTheDocument();
-    expect(await screen.findByText('¿Salir sin guardar este paso?')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Paso incompleto, no se guardará y se cerrará la sesión.'),
+    ).toBeInTheDocument();
     expect(guardarColegioOnboarding).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
@@ -754,7 +756,9 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     // La API rechaza el guardado (falta el mínimo): el diálogo de confirmación se
     // convierte en el aviso de salida sin guardar, sin atrapar al admin.
-    expect(await screen.findByText('¿Salir sin guardar este paso?')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Paso incompleto, no se guardará y se cerrará la sesión.'),
+    ).toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
@@ -772,11 +776,13 @@ describe('Onboarding · paso 1 (identidad)', () => {
     await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
     await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
-    await screen.findByText('¿Salir sin guardar este paso?');
+    await screen.findByText('Paso incompleto, no se guardará y se cerrará la sesión.');
     await userEvent.click(screen.getByRole('button', { name: 'Seguir aquí' }));
 
     await waitFor(() =>
-      expect(screen.queryByText('¿Salir sin guardar este paso?')).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText('Paso incompleto, no se guardará y se cerrará la sesión.'),
+      ).not.toBeInTheDocument(),
     );
     expect(cerrarSesion).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
@@ -1107,7 +1113,10 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     // Ya no sale en silencio: aparece el aviso y «Seguir aquí» no navega.
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText(/¿Salir sin vincular el colegio\?/)).toBeInTheDocument();
+    expect(screen.getByText('¿Seguro que deseas salir?')).toBeInTheDocument();
+    expect(
+      screen.getByText('Paso incompleto, no se guardará y se cerrará la sesión.'),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /seguir aquí/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
@@ -1131,7 +1140,9 @@ describe('Onboarding · paso 1 (identidad)', () => {
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
 
     // No se guarda a medias ni se deja al admin atrapado: se ofrece cerrar sesión.
-    expect(await screen.findByText('¿Salir sin guardar este paso?')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Paso incompleto, no se guardará y se cerrará la sesión.'),
+    ).toBeInTheDocument();
     expect(guardarSedeOnboarding).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
   });
