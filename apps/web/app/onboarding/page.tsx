@@ -2281,7 +2281,6 @@ export default function OnboardingPage() {
 
           {paso === 3 && (
             <section className="onb-card">
-              <p className="onb-nota">Cada curso pertenecerá a una sede y a una de sus jornadas.</p>
               <div className="onb-sedes">
                 {data.sedes.map((s) => (
                   <button
