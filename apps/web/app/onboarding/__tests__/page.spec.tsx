@@ -65,6 +65,7 @@ import {
   cerrarSesion,
   crearUsuario,
   eliminarSedeOnboarding,
+  finalizarOnboarding,
   getOnboarding,
   guardarColegioOnboarding,
   guardarPasoOnboarding,
@@ -1084,6 +1085,9 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     await screen.findByLabelText('Calendario A');
     await userEvent.click(screen.getByRole('button', { name: /quitar el período 2/i }));
+    // Quitar pide confirmación: aún no se ha ido nada.
+    expect(screen.getByText('¿Seguro que deseas quitar el Período 2?')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /sí, quitar/i }));
 
     expect(screen.getByText('2 de 4 · mínimo dos períodos')).toBeInTheDocument();
     // El tercero pasa a ser el segundo: no quedan huecos en la numeración.
@@ -1091,6 +1095,24 @@ describe('Onboarding · paso 1 (identidad)', () => {
     for (const boton of screen.getAllByRole('button', { name: /quitar el período/i })) {
       expect(boton).toBeDisabled();
     }
+  });
+
+  it('«Cancelar» en el diálogo del período lo deja donde estaba', async () => {
+    const datos = estado(2);
+    datos.periodos = [
+      ...datos.periodos,
+      { numero: 3, nombre: 'Período 3', fechaInicio: fecha(7, 10), fechaFin: fecha(9, 30) },
+    ];
+    vi.mocked(getOnboarding).mockResolvedValue(datos);
+    renderPagina();
+
+    await screen.findByLabelText('Calendario A');
+    await userEvent.click(screen.getByRole('button', { name: /quitar el período 3/i }));
+    await userEvent.click(screen.getByRole('button', { name: /cancelar/i }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Período 3')).toBeInTheDocument();
+    expect(screen.getByText('3 de 4 · mínimo dos períodos')).toBeInTheDocument();
   });
 
   it('no vuelve a buscar si se reescribe el mismo código verificado', async () => {
@@ -1966,5 +1988,30 @@ describe('Onboarding · bienvenida, cabecera y gestos', () => {
     fireEvent.keyDown(nombre, { key: 'ArrowLeft' });
 
     expect(screen.getByRole('heading', { name: 'Sedes y jornadas', level: 1 })).toBeInTheDocument();
+  });
+});
+
+describe('Onboarding · paso 7 (resumen)', () => {
+  it('«Entrar al dashboard» pregunta antes de cerrar el asistente', async () => {
+    const datos = estado(7);
+    vi.mocked(getOnboarding).mockResolvedValue(datos);
+    vi.mocked(finalizarOnboarding).mockResolvedValue({ completado: true, estado: datos });
+
+    renderPagina();
+
+    await userEvent.click(await screen.findByRole('button', { name: /entrar al dashboard/i }));
+    // Primero pregunta: cerrar el asistente no se deshace desde la interfaz.
+    expect(screen.getByText('¿Seguro que deseas terminar?')).toBeInTheDocument();
+    expect(screen.getByText('Se cerrará el asistente y pasarás al panel.')).toBeInTheDocument();
+    expect(finalizarOnboarding).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: /seguir aquí/i }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(finalizarOnboarding).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: /entrar al dashboard/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /sí, terminar/i }));
+    await waitFor(() => expect(finalizarOnboarding).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/dashboard'));
   });
 });

@@ -237,7 +237,9 @@ export default function OnboardingPage() {
    * Aviso antes de cerrar la sesión: `confirmar` cuando el paso está completo,
    * `sin-guardar` cuando no hay nada que guardar (paso a medias o sin colegio).
    */
-  const [salida, setSalida] = useState<'sin-guardar' | 'confirmar' | null>(null);
+  const [salida, setSalida] = useState<'sin-guardar' | 'confirmar' | 'terminar' | null>(null);
+  /** Período esperando confirmación para quitarse de la lista del paso 2. */
+  const [periodoAQuitar, setPeriodoAQuitar] = useState<PeriodoForm | null>(null);
 
   // Paso 1
   const [colegio, setColegio] = useState({
@@ -510,6 +512,13 @@ export default function OnboardingPage() {
     sedesMenPedidasRef.current = codigo;
     void pedirSedesMen(codigo);
   }, [paso, sedesMen.length, data?.colegio.codigoDane, pedirSedesMen]);
+
+  /** Confirmado el diálogo del período: se quita y los demás se renumeran. */
+  function confirmarQuitarPeriodo(): void {
+    const periodo = periodoAQuitar;
+    setPeriodoAQuitar(null);
+    if (periodo !== null) quitarPeriodo(periodo.numero);
+  }
 
   /** «Reintentar» del aviso: vuelve a pedirlas sin esperar al guard de una vez. */
   function reintentarSedesMen(): void {
@@ -1548,7 +1557,7 @@ export default function OnboardingPage() {
     navegacion.current = {
       volver,
       avanzar: avanzarUnPaso,
-      activa: !bienvenida && salida === null,
+      activa: !bienvenida && salida === null && periodoAQuitar === null,
     };
   });
 
@@ -1571,7 +1580,7 @@ export default function OnboardingPage() {
    * Escape equivale a «Seguir aquí» y al cerrarse vuelve a donde estaba.
    */
   useEffect(() => {
-    if (salida === null) return;
+    if (salida === null && periodoAQuitar === null) return;
     const previo = document.activeElement;
     const dialogo = dialogoRef.current;
     dialogo?.querySelector<HTMLElement>('button')?.focus();
@@ -1580,6 +1589,7 @@ export default function OnboardingPage() {
       if (evento.key === 'Escape') {
         evento.preventDefault();
         setSalida(null);
+        setPeriodoAQuitar(null);
         return;
       }
       if (evento.key !== 'Tab' || dialogo === null) return;
@@ -1601,7 +1611,7 @@ export default function OnboardingPage() {
       document.removeEventListener('keydown', alPulsar);
       if (previo instanceof HTMLElement) previo.focus();
     };
-  }, [salida]);
+  }, [salida, periodoAQuitar]);
 
   async function terminar(): Promise<void> {
     setGuardando(true);
@@ -1931,7 +1941,7 @@ export default function OnboardingPage() {
         </M3Button>
       )}
       {paso === 7 && (
-        <M3Button onClick={() => void terminar()} disabled={guardando}>
+        <M3Button onClick={() => setSalida('terminar')} disabled={guardando}>
           Entrar al dashboard
         </M3Button>
       )}
@@ -2223,7 +2233,7 @@ export default function OnboardingPage() {
                             <button
                               type="button"
                               className="onb-periodo-quitar"
-                              onClick={() => quitarPeriodo(p.numero)}
+                              onClick={() => setPeriodoAQuitar(p)}
                               disabled={periodos.length <= 2}
                               aria-label={`Quitar el ${p.nombre}`}
                               title={
@@ -2921,6 +2931,27 @@ export default function OnboardingPage() {
         </main>
       </div>
 
+      {periodoAQuitar !== null && (
+        <div className="onb-velo">
+          <div
+            className="onb-dialogo"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="onb-dialogo-periodo"
+            ref={dialogoRef}
+          >
+            <h2 id="onb-dialogo-periodo">¿Seguro que deseas quitar el {periodoAQuitar.nombre}?</h2>
+            <p>Se quitará de la lista y los demás se renumeran.</p>
+            <div className="onb-dialogo-acciones">
+              <M3Button variante="text" onClick={() => setPeriodoAQuitar(null)}>
+                Cancelar
+              </M3Button>
+              <M3Button onClick={confirmarQuitarPeriodo}>Sí, quitar</M3Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {salida !== null && (
         <div className="onb-velo">
           <div
@@ -2930,17 +2961,25 @@ export default function OnboardingPage() {
             aria-labelledby="onb-dialogo-titulo"
             ref={dialogoRef}
           >
-            <h2 id="onb-dialogo-titulo">¿Seguro que deseas salir?</h2>
+            <h2 id="onb-dialogo-titulo">
+              {salida === 'terminar' ? '¿Seguro que deseas terminar?' : '¿Seguro que deseas salir?'}
+            </h2>
             <p>
-              {salida === 'confirmar'
-                ? 'Se cerrará la sesión.'
-                : 'Paso incompleto, no se guardará y se cerrará la sesión.'}
+              {salida === 'terminar'
+                ? 'Se cerrará el asistente y pasarás al panel.'
+                : salida === 'confirmar'
+                  ? 'Se cerrará la sesión.'
+                  : 'Paso incompleto, no se guardará y se cerrará la sesión.'}
             </p>
             <div className="onb-dialogo-acciones">
               <M3Button variante="text" onClick={seguirAqui}>
                 Seguir aquí
               </M3Button>
-              {salida === 'confirmar' ? (
+              {salida === 'terminar' ? (
+                <M3Button onClick={() => void terminar()} disabled={guardando}>
+                  Sí, terminar
+                </M3Button>
+              ) : salida === 'confirmar' ? (
                 <M3Button onClick={() => void salir()} disabled={guardando}>
                   Sí, guardar y salir
                 </M3Button>

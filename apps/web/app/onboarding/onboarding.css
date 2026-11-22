@@ -814,6 +814,19 @@
   margin-top: 16px;
 }
 
+/* En móvil ocupan el ancho y se apilan: la acción principal queda abajo, al
+   alcance del pulgar. */
+@media (max-width: 600px) {
+  .onb-dialogo-acciones {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .onb-dialogo-acciones .m3-btn {
+    width: 100%;
+  }
+}
+
 /* Varios avisos a la vez: se apilan y el más nuevo queda al frente (abajo),
    en vez de quedar tapado por el anterior. */
 .m3-toast-pila {
