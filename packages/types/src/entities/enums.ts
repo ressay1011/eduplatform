@@ -18,7 +18,8 @@ export type TipoDocumento = (typeof TipoDocumento)[keyof typeof TipoDocumento];
 export const EstadoColegio = {
   ACTIVO: 'ACTIVO',
   SUSPENDIDO: 'SUSPENDIDO',
-  PRUEBA: 'PRUEBA',
+  /** Baja solicitada: bloqueado, datos retenidos 30 días y luego purga. */
+  PENDIENTE_ELIMINACION: 'PENDIENTE_ELIMINACION',
 } as const;
 export type EstadoColegio = (typeof EstadoColegio)[keyof typeof EstadoColegio];
 
@@ -33,7 +34,6 @@ export type Calendario = (typeof Calendario)[keyof typeof Calendario];
 /** Rol fijo del nivel plataforma (los colegios usan permisos granulares, ADR-003). */
 export const RolPlataforma = {
   SUPER_ADMIN: 'SUPER_ADMIN',
-  SOPORTE: 'SOPORTE',
 } as const;
 export type RolPlataforma = (typeof RolPlataforma)[keyof typeof RolPlataforma];
 
@@ -113,6 +113,13 @@ export const TipoCertificado = {
   BOLETIN: 'BOLETIN',
 } as const;
 export type TipoCertificado = (typeof TipoCertificado)[keyof typeof TipoCertificado];
+
+/** Estado de un certificado emitido: solo un vigente puede anularse. */
+export const EstadoCertificado = {
+  VIGENTE: 'VIGENTE',
+  ANULADO: 'ANULADO',
+} as const;
+export type EstadoCertificado = (typeof EstadoCertificado)[keyof typeof EstadoCertificado];
 
 /** Cómo se cerró un período de notas. */
 export const TipoCierre = {

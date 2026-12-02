@@ -8,7 +8,6 @@ import { describe, it, expect } from 'vitest';
 import {
   LoginRequestSchema,
   CambioPasswordSchema,
-  PlataformaLoginRequestSchema,
   CodigoColegioSchema,
   UsuarioSchema,
   sufijoDeUsuario,
@@ -23,6 +22,16 @@ describe('LoginRequestSchema', () => {
     });
     expect(r.success).toBe(true);
     if (r.success) expect(r.data.rememberMe).toBe(false);
+  });
+
+  it('descarta el campo legado codigo: el tenant sale solo del sufijo (R5)', () => {
+    const r = LoginRequestSchema.safeParse({
+      usuario: 'admin@juanaarias',
+      password: 'segura123',
+      codigo: 'juanaarias',
+    });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data).not.toHaveProperty('codigo');
   });
 
   it('rechaza un nombre de usuario inválido', () => {
@@ -56,8 +65,15 @@ describe('LoginRequestSchema', () => {
 
 describe('CambioPasswordSchema', () => {
   it('acepta una contraseña con mayúscula, minúscula y número', () => {
-    const r = CambioPasswordSchema.safeParse({ passwordNueva: 'Segura123' });
+    const r = CambioPasswordSchema.safeParse({
+      passwordActual: 'Actual123',
+      passwordNueva: 'Segura123',
+    });
     expect(r.success).toBe(true);
+  });
+
+  it('acepta el cambio sin contraseña actual: el primer login ya usó la temporal', () => {
+    expect(CambioPasswordSchema.safeParse({ passwordNueva: 'Segura123' }).success).toBe(true);
   });
 
   it.each([
@@ -66,33 +82,9 @@ describe('CambioPasswordSchema', () => {
     ['SinNumeros', 'sin número'],
     ['Ab1', 'demasiado corta'],
   ])('rechaza "%s" (%s)', (passwordNueva) => {
-    expect(CambioPasswordSchema.safeParse({ passwordNueva }).success).toBe(false);
-  });
-});
-
-describe('PlataformaLoginRequestSchema', () => {
-  it('acepta credenciales válidas en el shape mínimo', () => {
-    const r = PlataformaLoginRequestSchema.safeParse({
-      email: 'admin@eduplatform.co',
-      password: 'x',
-    });
-    expect(r.success).toBe(true);
-  });
-
-  it('rechaza campos extra en el body (.strict)', () => {
-    const r = PlataformaLoginRequestSchema.safeParse({
-      email: 'admin@eduplatform.co',
-      password: 'x',
-      rol: 'SUPER_ADMIN',
-    });
-    expect(r.success).toBe(false);
-  });
-
-  it.each([
-    [{ email: 'no-es-email', password: 'x' }, 'email inválido'],
-    [{ email: 'a@b.co', password: '' }, 'password vacía'],
-  ])('rechaza %j (%s)', (payload) => {
-    expect(PlataformaLoginRequestSchema.safeParse(payload).success).toBe(false);
+    expect(
+      CambioPasswordSchema.safeParse({ passwordActual: 'Actual123', passwordNueva }).success,
+    ).toBe(false);
   });
 });
 
@@ -115,6 +107,35 @@ describe('ñ en el identificador y en el código', () => {
     expect(
       LoginRequestSchema.safeParse({ usuario: 'mmuñoz@PEÑA', password: 'Clave1234!' }).success,
     ).toBe(true);
+  });
+});
+
+describe('límites del identificador', () => {
+  it('acepta 24 caracteres locales y rechaza 25', () => {
+    expect(UsuarioSchema.safeParse('a'.repeat(24)).success).toBe(true);
+    expect(UsuarioSchema.safeParse('a'.repeat(25)).success).toBe(false);
+    expect(UsuarioSchema.safeParse(`${'a'.repeat(24)}@juanaarias`).success).toBe(true);
+    expect(UsuarioSchema.safeParse(`${'a'.repeat(25)}@juanaarias`).success).toBe(false);
+  });
+
+  it('el usuario compuesto con el código máximo sigue dentro del total', () => {
+    expect(UsuarioSchema.safeParse(`${'a'.repeat(24)}@${'b'.repeat(32)}`).success).toBe(true);
+  });
+});
+
+describe('límite de contraseña', () => {
+  it('acepta 32 caracteres y rechaza 33 en creación y login', () => {
+    const de32 = `Aa1${'x'.repeat(29)}`;
+    const de33 = `Aa1${'x'.repeat(30)}`;
+
+    expect(CambioPasswordSchema.safeParse({ passwordNueva: de32 }).success).toBe(true);
+    expect(CambioPasswordSchema.safeParse({ passwordNueva: de33 }).success).toBe(false);
+    expect(
+      LoginRequestSchema.safeParse({ usuario: 'admin@juanaarias', password: de32 }).success,
+    ).toBe(true);
+    expect(
+      LoginRequestSchema.safeParse({ usuario: 'admin@juanaarias', password: de33 }).success,
+    ).toBe(false);
   });
 });
 

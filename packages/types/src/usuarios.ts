@@ -6,6 +6,7 @@
  * el resto recibe permisos individuales del catálogo.
  */
 import { z } from 'zod';
+import type { EnlaceRecuperacion } from './recuperacion';
 import { UsuarioSchema } from './auth';
 import { TIPOS_DOCUMENTO, TipoDocumento } from './entities/enums';
 
@@ -18,11 +19,19 @@ export const PermisoCodigoSchema = z
   .trim()
   .regex(/^[a-z]+(?:\.[a-z_]+)+$/, 'Código de permiso inválido');
 
+/** Correo real de contacto para enlaces de recuperación. */
+export const EmailContactoSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email('Correo inválido').max(254));
+
 /** Datos personales editables del usuario. */
 const DatosPersonalesSchema = z.object({
   nombres: z.string().trim().min(2, 'Mínimo 2 caracteres').max(120),
   apellidos: z.string().trim().min(2, 'Mínimo 2 caracteres').max(120),
   usuario: UsuarioSchema,
+  emailContacto: EmailContactoSchema.nullable().optional(),
   tipoDocumento: z.enum(TIPOS_DOCUMENTO),
   numeroDocumento: z
     .string()
@@ -43,7 +52,7 @@ export const CrearUsuarioSchema = DatosPersonalesSchema.extend({
   sedesIds: z.array(z.uuid('Sede inválida')).max(50).default([]),
 })
   .refine((datos) => datos.esAdmin || datos.rolId != null || datos.permisos.length > 0, {
-    message: 'Asigna un rol, al menos un permiso, o marca la cuenta como admin',
+    message: 'Asigna un rol o al menos un permiso',
     path: ['rolId'],
   })
   .refine((datos) => datos.alcance === 'TODAS' || datos.sedesIds.length > 0, {
@@ -59,6 +68,11 @@ export const ActualizarUsuarioSchema = DatosPersonalesSchema.partial()
     rolId: z.uuid('Rol inválido').nullable().optional(),
     alcance: z.enum(['TODAS', 'ESPECIFICAS']).optional(),
     sedesIds: z.array(z.uuid('Sede inválida')).max(50).optional(),
+    /**
+     * Obligatoria cuando el propio admin cambia la parte local de su usuario.
+     * No se persiste ni se registra en auditoría.
+     */
+    passwordActual: z.string().min(1, 'Escribe tu contraseña actual').max(32).optional(),
   })
   .refine((datos) => Object.keys(datos).length > 0, {
     message: 'Envía al menos un campo para actualizar',
@@ -89,6 +103,8 @@ export interface UsuarioListado {
   nombres: string;
   apellidos: string;
   usuario: string;
+  /** Correo real para recuperación; null si aún no se ha registrado. */
+  emailContacto: string | null;
   tipoDocumento: TipoDocumento | null;
   numeroDocumento: string;
   esAdmin: boolean;
@@ -112,10 +128,8 @@ export interface UsuarioCreado {
   passwordTemporal: string;
 }
 
-/** POST /usuarios/:id/reset-password → nueva contraseña temporal. */
-export interface PasswordRestablecida {
-  passwordTemporal: string;
-}
+/** POST /usuarios/:id/reset-password → enlace mágico de un solo uso. */
+export type PasswordRestablecida = EnlaceRecuperacion;
 
 /** Item del catálogo de permisos (agrupado por módulo en la UI). */
 export interface PermisoCatalogoItem {
