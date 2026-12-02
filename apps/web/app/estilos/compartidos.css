@@ -422,6 +422,102 @@
   position: relative;
 }
 
+/* === Botones con relieve A (modales y cambio de contraseña) === */
+.login-modal .m3-btn,
+.onb-dialogo .m3-btn,
+.cambiar-password-card .m3-btn {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: var(--md-sys-shape-corner-full);
+  font-family: var(--md-ref-typeface-plain);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    color 160ms ease,
+    transform 120ms ease;
+}
+
+.login-modal .m3-btn.m3-btn-text,
+.onb-dialogo .m3-btn.m3-btn-text,
+.cambiar-password-card .m3-btn.m3-btn-text {
+  padding: 0 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.login-modal .m3-btn.m3-btn-text:hover,
+.onb-dialogo .m3-btn.m3-btn-text:hover,
+.cambiar-password-card .m3-btn.m3-btn-text:hover {
+  color: var(--md-sys-color-on-surface);
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent);
+}
+
+.login-modal .m3-btn-outlined,
+.onb-dialogo .m3-btn-outlined,
+.cambiar-password-card .m3-btn-outlined {
+  border-color: color-mix(in srgb, var(--md-sys-color-outline) 88%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 52%, transparent);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.login-modal .m3-btn-outlined:hover,
+.onb-dialogo .m3-btn-outlined:hover,
+.cambiar-password-card .m3-btn-outlined:hover {
+  border-color: var(--md-sys-color-outline);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+}
+
+.login-modal .m3-btn-filled:not(:disabled),
+.onb-dialogo .m3-btn-filled:not(:disabled),
+.cambiar-password-card .m3-btn-filled:not(:disabled) {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--md-sys-color-primary) 88%, white) 0%,
+      var(--md-sys-color-primary) 58%
+    ),
+    var(--md-sys-color-primary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 9px 22px -12px color-mix(in srgb, var(--md-sys-color-primary) 64%, transparent);
+}
+
+.login-modal .m3-btn-filled:not(:disabled):hover,
+.onb-dialogo .m3-btn-filled:not(:disabled):hover,
+.cambiar-password-card .m3-btn-filled:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 13px 26px -12px color-mix(in srgb, var(--md-sys-color-primary) 74%, transparent);
+}
+
+.login-modal .m3-btn-filled:not(:disabled):active,
+.onb-dialogo .m3-btn-filled:not(:disabled):active,
+.cambiar-password-card .m3-btn-filled:not(:disabled):active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.15),
+    0 4px 10px -8px color-mix(in srgb, var(--md-sys-color-primary) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade,
+  .step {
+    animation: none;
+  }
+
+  .login-modal .m3-btn,
+  .onb-dialogo .m3-btn,
+  .cambiar-password-card .m3-btn {
+    transition: none;
+  }
+}
+
 .full-width {
   width: 100%;
 }
@@ -482,12 +578,60 @@
   padding: 24px;
 }
 
+/* Tarjeta de contenido del producto: la usan el panel y las páginas públicas
+ * (`/verificar`, `/documentos/[id]`, `/portal`). Vive aquí para que no dependa
+ * del CSS del dashboard, que solo se importa en su layout. */
+.dash-card {
+  background: var(--edu-superficie);
+  box-shadow: 0 0 0 1px var(--edu-borde-tarjeta);
+  border-radius: 12px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dash-card h2 {
+  margin: 0;
+  font:
+    600 16px/24px var(--font-inter),
+    Inter,
+    sans-serif;
+  color: var(--md-sys-color-on-surface);
+}
+
+.dash-detalle {
+  margin: 0;
+  font:
+    400 12px/16px var(--font-inter),
+    Inter,
+    sans-serif;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+@media (max-width: 600px) {
+  .dash-card {
+    padding: 16px;
+  }
+}
+
 .m3-banner {
   display: flex;
+  align-items: center;
   gap: 16px;
   padding: 16px;
   border-radius: var(--md-sys-shape-corner-medium);
   margin-bottom: 24px;
+}
+
+.m3-banner > .material-symbols-outlined {
+  flex: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  line-height: 1;
 }
 
 .m3-banner .banner-titulo {
@@ -662,53 +806,10 @@
   position: relative;
 }
 
-/* Indicador de pasos */
-.step-indicator {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 24px;
-}
-
-.step-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--md-sys-color-outline-variant);
-  transition:
-    background-color 200ms,
-    transform 200ms;
-}
-
-.step-dot.active {
-  background: var(--md-sys-color-primary);
-  transform: scale(1.5);
-}
-
-.step-dot.done {
-  background: var(--md-sys-color-primary);
-}
-
 .login-form {
   display: flex;
   flex-direction: column;
   gap: 24px;
-}
-
-.regla {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.regla.cumplida {
-  color: var(--edu-exito-texto);
-}
-
-.regla.cumplida .material-symbols-outlined {
-  color: var(--md-sys-color-success);
 }
 
 .dashboard-permisos {
@@ -846,11 +947,6 @@
   }
 }
 @media (max-width: 600px) and (max-height: 720px) {
-  .step-indicator {
-    margin-bottom: 16px;
-  }
-}
-@media (max-width: 600px) and (max-height: 720px) {
   .login-form {
     gap: 16px;
   }
@@ -874,11 +970,6 @@
 }
 @media (max-width: 600px) and (max-height: 620px) {
   .brand-header {
-    margin-bottom: 10px;
-  }
-}
-@media (max-width: 600px) and (max-height: 620px) {
-  .step-indicator {
     margin-bottom: 10px;
   }
 }
@@ -1270,7 +1361,7 @@
   bottom: 24px;
   z-index: 25;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   width: min(420px, calc(100vw - 32px));
   padding: 14px 8px 14px 16px;
@@ -1282,10 +1373,14 @@
   animation: toast-entra 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.m3-toast-icono {
+.m3-toast .m3-toast-icono {
   flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
   font-size: 22px;
-  line-height: 20px;
+  line-height: 1;
 }
 
 .m3-toast--error .m3-toast-icono {
@@ -1308,7 +1403,6 @@
   place-items: center;
   width: 32px;
   height: 32px;
-  margin-top: -6px;
   border: 0;
   border-radius: 50%;
   background: transparent;

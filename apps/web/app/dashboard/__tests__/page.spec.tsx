@@ -26,14 +26,22 @@ vi.mock('@/lib/api', () => ({
   cerrarSesion: vi.fn(),
 }));
 
+vi.mock('@/lib/academico', () => ({
+  getPanel: vi.fn(),
+  getAuditoria: vi.fn(),
+}));
+
 import { getOnboarding, getSesion } from '@/lib/api';
+import { getPanel, getAuditoria } from '@/lib/academico';
 import DashboardPage from '../page';
 
 const sesion: MeResponse = {
   tipo: 'colegio',
+  csrfToken: 'csrf-test',
   usuario: {
     id: 'u1',
     usuario: 'admin@juanaarias',
+    emailContacto: null,
     nombres: 'Yasser Daniel',
     apellidos: 'Ariza Barrios',
     esAdmin: true,
@@ -66,6 +74,17 @@ function renderPage() {
 describe('Dashboard del colegio', () => {
   beforeEach(() => {
     vi.mocked(getSesion).mockResolvedValue(sesion);
+    vi.mocked(getPanel).mockResolvedValue({
+      rol: 'Administrador',
+      nombre: '',
+      colegioNombre: 'I.E.T.D. Juana Arias',
+      periodo: null,
+      metricas: [],
+      modulos: [],
+      alertas: [],
+      pendientes: [],
+    });
+    vi.mocked(getAuditoria).mockResolvedValue([]);
     vi.mocked(getOnboarding).mockResolvedValue({
       completado: false,
       paso: 1,

@@ -177,6 +177,7 @@ const USUARIO: UsuarioListado = {
   nombres: 'Carlos',
   apellidos: 'Pérez',
   usuario: 'carlos@demo',
+  emailContacto: null,
   tipoDocumento: 'CC',
   numeroDocumento: '1088123456',
   esAdmin: false,

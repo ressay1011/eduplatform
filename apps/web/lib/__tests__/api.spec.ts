@@ -14,6 +14,7 @@ import {
   listarCursosMatricula,
   listarMatriculas,
   listarUsuarios,
+  restablecerConToken,
   retirarMatricula,
 } from '../api';
 
@@ -79,6 +80,36 @@ describe('lib/api', () => {
       }),
     );
     expect(fetchMock.mock.calls[0]?.[1]?.headers).not.toHaveProperty('X-Colegio-Subdominio');
+  });
+
+  it('guarda el token CSRF del login y lo manda al mutar', async () => {
+    fetchMock.mockResolvedValueOnce(
+      respuesta(200, {
+        success: true,
+        data: { tipo: 'colegio', csrfToken: 'csrf-de-prueba' },
+      }),
+    );
+    fetchMock.mockResolvedValueOnce(respuesta(201, { success: true, data: { id: 'm1' } }));
+
+    await iniciarSesion({ usuario: 'a@colegio-sur.edu.co', password: 'Clave1234' });
+    await crearMatricula({ estudianteId: 'e1', cursoId: 'c1' });
+
+    const llamada = fetchMock.mock.calls.at(-1);
+    const headers = (llamada?.[1] as { headers?: Record<string, string> } | undefined)?.headers;
+    expect(headers).toMatchObject({ 'x-csrf-token': 'csrf-de-prueba' });
+  });
+
+  it('el canje público no pide token CSRF ni consulta /auth/me', async () => {
+    fetchMock.mockResolvedValueOnce(respuesta(200, { success: true, data: { actualizada: true } }));
+
+    await restablecerConToken({ token: 'token-publico-de-prueba', passwordNueva: 'Clave1234!' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/auth/recuperar-password'),
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    );
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/auth/me'))).toBe(false);
   });
 
   it('lanza NETWORK_ERROR si fetch rechaza (API caída)', async () => {

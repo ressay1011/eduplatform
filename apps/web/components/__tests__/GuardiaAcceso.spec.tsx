@@ -40,9 +40,11 @@ import { GuardiaAcceso } from '../GuardiaAcceso';
 function sesion(esAdmin: boolean, debeCambiarPassword = false): MeResponse {
   return {
     tipo: 'colegio',
+    csrfToken: 'csrf-test',
     usuario: {
       id: 'u1',
       usuario: 'admin@juanaarias',
+      emailContacto: null,
       nombres: 'Yasser',
       apellidos: 'Ariza',
       esAdmin,

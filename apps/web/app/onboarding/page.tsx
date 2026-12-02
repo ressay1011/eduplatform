@@ -2953,6 +2953,9 @@ export default function OnboardingPage() {
             aria-labelledby="onb-dialogo-periodo"
             ref={dialogoRef}
           >
+            <div className="onb-dialogo-icon" aria-hidden="true">
+              <span className="material-symbols-outlined">event_busy</span>
+            </div>
             <h2 id="onb-dialogo-periodo">¿Seguro que deseas quitar el {periodoAQuitar.nombre}?</h2>
             <p>Se quitará de la lista y los demás se renumeran.</p>
             <div className="onb-dialogo-acciones">
@@ -2974,6 +2977,9 @@ export default function OnboardingPage() {
             aria-labelledby="onb-dialogo-titulo"
             ref={dialogoRef}
           >
+            <div className="onb-dialogo-icon" aria-hidden="true">
+              <span className="material-symbols-outlined">logout</span>
+            </div>
             <h2 id="onb-dialogo-titulo">
               {salida === 'terminar' ? '¿Seguro que deseas terminar?' : '¿Seguro que deseas salir?'}
             </h2>

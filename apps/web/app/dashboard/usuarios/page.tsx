@@ -11,6 +11,7 @@ import { ErrorBanner } from '@/components/ErrorBanner';
 import { M3Button } from '@/components/M3Button';
 import { PaperBg } from '@/components/PaperBg';
 import { TextField } from '@/components/TextField';
+import { SolicitudesRecuperacion } from '@/components/usuarios/SolicitudesRecuperacion';
 import { useSesion } from '@/hooks/useSesion';
 import { useUsuarios } from '@/hooks/useUsuarios';
 import { inicialesDe } from '@/lib/iniciales';
@@ -120,6 +121,8 @@ export default function UsuariosPage() {
             />
           ) : (
             <>
+              <SolicitudesRecuperacion />
+
               <div className="toolbar">
                 <TextField
                   id="buscar-usuarios"

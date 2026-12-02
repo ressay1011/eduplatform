@@ -30,9 +30,11 @@ import { DashboardShell } from '../DashboardShell';
 
 const sesion: MeResponse = {
   tipo: 'colegio',
+  csrfToken: 'csrf-test',
   usuario: {
     id: 'u1',
     usuario: 'admin@juanaarias',
+    emailContacto: null,
     nombres: 'Yasser Daniel',
     apellidos: 'Ariza Barrios',
     esAdmin: true,

@@ -24,6 +24,12 @@
   border-color: transparent;
 }
 
+.m3-chip.chip-anulado {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  border-color: transparent;
+}
+
 .m3-snackbar {
   display: flex;
   align-items: center;
@@ -118,6 +124,77 @@
   flex: none;
 }
 
+/* === Solicitudes de recuperación (solo admin) === */
+.solicitudes-recuperacion {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 18px 0 22px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 28%, transparent);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 42%, transparent);
+}
+
+.solicitudes-cab {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.solicitudes-cab h2,
+.solicitudes-cab p {
+  margin: 0;
+}
+
+.solicitudes-cab p {
+  margin-top: 2px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.solicitudes-nota {
+  color: var(--md-sys-color-on-surface);
+}
+
+.solicitud-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-lowest);
+}
+
+.solicitud-row .avatar-circle {
+  width: 40px;
+  height: 40px;
+  font-size: 13px;
+  flex: none;
+}
+
+.solicitud-acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+@media (max-width: 600px) {
+  .solicitud-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .solicitud-acciones {
+    width: 100%;
+    margin-left: 54px;
+  }
+}
+
 .usuario-info {
   flex: 1;
   min-width: 0;
@@ -174,9 +251,48 @@
 }
 
 .aviso-guardado {
+  margin: 0 0 8px;
   color: var(--md-sys-color-primary);
   font: 500 14px/20px var(--md-ref-typeface-plain);
-  margin: 0 0 8px;
+}
+
+/* Campo de usuario con el código del colegio fijo, no editable. */
+.perfil-usuario-fijo {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  max-width: 480px;
+  margin-top: 6px;
+}
+
+.perfil-usuario-fijo input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--md-sys-color-outline);
+  border-right: 0;
+  border-radius: var(--md-sys-shape-corner-extra-small) 0 0 var(--md-sys-shape-corner-extra-small);
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font: 400 16px/24px var(--md-ref-typeface-plain);
+}
+
+.perfil-usuario-fijo span {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 0 var(--md-sys-shape-corner-extra-small) var(--md-sys-shape-corner-extra-small) 0;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface-variant);
+  font: 500 14px/20px var(--md-ref-typeface-plain);
+  white-space: nowrap;
+}
+
+.perfil-usuario-fijo input:focus {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
 }
 
 .dash-sidebar {
@@ -466,25 +582,6 @@
   min-width: 0;
 }
 
-.dash-card {
-  background: var(--edu-superficie);
-  box-shadow: 0 0 0 1px var(--edu-borde-tarjeta);
-  border-radius: 12px;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dash-card h2 {
-  margin: 0;
-  font:
-    600 16px/24px var(--font-inter),
-    Inter,
-    sans-serif;
-  color: var(--md-sys-color-on-surface);
-}
-
 .dash-fila-titulo {
   display: flex;
   align-items: center;
@@ -519,15 +616,6 @@
   height: 100%;
   border-radius: 9999px;
   background: var(--md-sys-color-primary);
-}
-
-.dash-detalle {
-  margin: 0;
-  font:
-    400 12px/16px var(--font-inter),
-    Inter,
-    sans-serif;
-  color: var(--md-sys-color-on-surface-variant);
 }
 
 .dash-btn-tonal {
@@ -730,11 +818,6 @@
 @media (max-width: 600px) {
   .dash-kpi {
     padding: 14px 16px;
-  }
-}
-@media (max-width: 600px) {
-  .dash-card {
-    padding: 16px;
   }
 }
 @media (max-width: 600px) {
@@ -1421,4 +1504,61 @@
   .per-fila {
     grid-template-columns: 1fr;
   }
+}
+
+/* Anulación de certificados: panel en línea dentro del historial. */
+.doc-anular {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 4px 0 20px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-error) 28%, transparent);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-error) 6%,
+    var(--md-sys-color-surface-container-lowest)
+  );
+}
+
+.doc-anular h3 {
+  margin: 0;
+  color: var(--md-sys-color-on-surface);
+  font:
+    600 16px/22px var(--font-inter),
+    Inter,
+    sans-serif;
+}
+
+.doc-anular .dash-detalle {
+  margin: 0;
+}
+
+.doc-anular-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.doc-anular-btn {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--md-sys-color-error);
+  font:
+    500 13px/18px var(--font-inter),
+    Inter,
+    sans-serif;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.doc-anular-btn:hover {
+  color: color-mix(in srgb, var(--md-sys-color-error) 78%, black);
+}
+
+.doc-anular-btn:focus-visible {
+  outline: 2px solid var(--md-sys-color-error);
+  outline-offset: 2px;
 }

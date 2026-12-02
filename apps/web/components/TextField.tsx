@@ -18,6 +18,14 @@ interface TextFieldProps {
   disabled?: boolean | undefined;
   /** Se dispara al perder el foco (p. ej. detección del dominio del correo). */
   onBlur?: () => void;
+  /** IDs adicionales que describen el campo (p. ej. la lista de requisitos). */
+  descritoPor?: string;
+  /** Tope de caracteres: evita que un pegado largo llegue al API. */
+  maxLength?: number;
+  inputMode?: 'text' | 'email' | 'numeric' | 'decimal' | 'tel' | 'search' | 'url';
+  autoCapitalize?: 'none' | 'off' | 'sentences' | 'words' | 'characters';
+  autoCorrect?: 'on' | 'off';
+  spellCheck?: boolean;
 }
 
 export function TextField({
@@ -33,9 +41,18 @@ export function TextField({
   autoFocus = false,
   disabled = false,
   onBlur,
+  descritoPor,
+  maxLength,
+  inputMode,
+  autoCapitalize,
+  autoCorrect,
+  spellCheck,
 }: TextFieldProps) {
   const helperId = `${id}-helper`;
   const mensaje = error ?? ayuda;
+  const descripcionIds = [mensaje !== undefined ? helperId : null, descritoPor ?? null]
+    .filter((item): item is string => item !== null)
+    .join(' ');
 
   // `autoFocus` en el atributo lo marca Sonar (S9379) por accesibilidad y
   // porque React no siempre lo aplica tras la hidratación: el ref es determinista.
@@ -57,9 +74,14 @@ export function TextField({
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         autoComplete={autoComplete}
+        maxLength={maxLength}
+        inputMode={inputMode}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
+        spellCheck={spellCheck}
         disabled={disabled}
         aria-invalid={error !== null ? true : undefined}
-        aria-describedby={mensaje !== undefined ? helperId : undefined}
+        aria-describedby={descripcionIds !== '' ? descripcionIds : undefined}
         required
       />
       <label htmlFor={id} className="m3-tf-label m3-body-large">

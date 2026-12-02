@@ -27,15 +27,14 @@ export default function NuevoUsuarioPage() {
   const [nombres, setNombres] = useState('');
   const [apellidos, setApellidos] = useState('');
   const [usuario, setUsuario] = useState('');
+  const [emailContacto, setEmailContacto] = useState('');
   const [tipoDocumento, setTipoDocumento] = useState<TipoDocumento>('CC');
   const [numeroDocumento, setNumeroDocumento] = useState('');
-  const [esAdmin, setEsAdmin] = useState(false);
   const [permisos, setPermisos] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [creado, setCreado] = useState<UsuarioCreado | null>(null);
 
   const sesionColegio = sesion !== undefined && sesion.tipo === 'colegio' ? sesion : null;
-  const esAdminActual = sesionColegio?.esAdmin === true;
 
   const puedeCrear =
     sesionColegio !== null &&
@@ -53,10 +52,10 @@ export default function NuevoUsuarioPage() {
       nombres,
       apellidos,
       usuario,
+      emailContacto: emailContacto.trim() === '' ? null : emailContacto.trim(),
       tipoDocumento,
       numeroDocumento,
-      esAdmin,
-      permisos: esAdmin ? [] : permisos,
+      permisos,
     });
     if (!validado.success) {
       setError(validado.error.issues[0]?.message ?? 'Revisa los datos.');
@@ -153,6 +152,16 @@ export default function NuevoUsuarioPage() {
                 ayuda="Con esto entrará a la plataforma (p. ej. rector.garcia)."
               />
 
+              <TextField
+                id="email-contacto"
+                label="Correo de contacto (opcional)"
+                tipo="email"
+                value={emailContacto}
+                onChange={setEmailContacto}
+                autoComplete="email"
+                ayuda="Recibirá el enlace mágico de recuperación. Si falta, el admin podrá generarlo."
+              />
+
               <div className="form-grid">
                 <div>
                   <label className="m3-select-label" htmlFor="tipo-documento">
@@ -180,42 +189,23 @@ export default function NuevoUsuarioPage() {
                 />
               </div>
 
-              {esAdminActual ? (
-                <label className="m3-checkbox-label" style={{ marginTop: 8 }}>
-                  <input
-                    type="checkbox"
-                    checked={esAdmin}
-                    onChange={(e) => setEsAdmin(e.target.checked)}
-                    className="visually-hidden"
+              <div>
+                <p className="m3-label-large" style={{ margin: '8px 0' }}>
+                  Permisos
+                </p>
+                {catalogo.isLoading ? (
+                  <p className="m3-body-small">Cargando permisos…</p>
+                ) : catalogo.data === undefined ? (
+                  <p className="m3-body-small">No se pudo cargar el catálogo.</p>
+                ) : (
+                  <PermisosPicker
+                    catalogo={catalogo.data}
+                    seleccionados={permisos}
+                    onChange={setPermisos}
+                    disabled={crear.isPending}
                   />
-                  <span className="m3-checkbox-box" aria-hidden="true">
-                    <span className="material-symbols-outlined">check</span>
-                  </span>
-                  <span className="m3-body-medium">
-                    Administrador del colegio (todos los permisos)
-                  </span>
-                </label>
-              ) : null}
-
-              {!esAdmin ? (
-                <div>
-                  <p className="m3-label-large" style={{ margin: '8px 0' }}>
-                    Permisos
-                  </p>
-                  {catalogo.isLoading ? (
-                    <p className="m3-body-small">Cargando permisos…</p>
-                  ) : catalogo.data === undefined ? (
-                    <p className="m3-body-small">No se pudo cargar el catálogo.</p>
-                  ) : (
-                    <PermisosPicker
-                      catalogo={catalogo.data}
-                      seleccionados={permisos}
-                      onChange={setPermisos}
-                      disabled={crear.isPending}
-                    />
-                  )}
-                </div>
-              ) : null}
+                )}
+              </div>
 
               <div className="acciones-fila">
                 <M3Button type="submit" grande disabled={crear.isPending} icono="person_add">

@@ -60,6 +60,9 @@ export default defineConfig({
       url: `${API}/api/health`,
       reuseExistingServer: process.env['CI'] !== 'true',
       timeout: 120_000,
+      // El humo hace varios logins por proyecto; el límite de producción (10/min)
+      // haría que la suite se auto-bloqueara. Es solo el proceso de pruebas.
+      env: { ...(process.env as Record<string, string>), THROTTLE_LOGIN_LIMIT: '30' },
       stdout: 'pipe',
       stderr: 'pipe',
     },

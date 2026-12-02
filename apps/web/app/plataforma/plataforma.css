@@ -1,0 +1,2215 @@
+/* Consola de plataforma — variante A (tabla densa + drawer).
+ * Solo tokens del tema; nada de colores literales salvo el velo de los modales.
+ * Todo bajo .plat-* para no tocar los módulos del colegio.
+ */
+
+.plat-page {
+  min-height: 100dvh;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-ref-typeface-plain);
+  font-size: 14px;
+  line-height: 1.45;
+  /* Amarillo de atención para «suspendido»: no hay rol warning en la
+     Foundation, así que vive solo en la consola. */
+  --plat-warning: #7a4b00;
+  --plat-warning-dot: #f2b705;
+  --plat-warning-container: #ffdea6;
+  --plat-on-warning-container: #2b1900;
+}
+
+@media (prefers-color-scheme: dark) {
+  .plat-page {
+    --plat-warning: #ffd27a;
+    --plat-warning-dot: #ffd27a;
+    --plat-warning-container: #4a3100;
+    --plat-on-warning-container: #ffdea6;
+  }
+}
+
+.plat-page *,
+.plat-page *::before,
+.plat-page *::after {
+  box-sizing: border-box;
+}
+
+/* ── Barra superior ─────────────────────────────────────────────────── */
+.plat-topbar {
+  height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 0 24px;
+  background: var(--md-sys-color-surface);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.plat-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.plat-brand-mark {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 9px;
+  display: block;
+  overflow: hidden;
+  object-fit: cover;
+}
+
+.plat-brand-name {
+  font-family: var(--md-ref-typeface-brand);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.plat-user {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plat-user-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 5px 3px 3px;
+  border-radius: 999px;
+  text-align: left;
+}
+
+.plat-user-button:hover {
+  background: var(--edu-hover);
+}
+
+.plat-user-button:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.plat-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--md-sys-color-secondary-container);
+  background-position: center;
+  background-size: cover;
+  color: var(--md-sys-color-on-secondary-container);
+  font-size: 12px;
+  font-weight: 700;
+  flex: none;
+}
+
+.plat-avatar.con-foto {
+  color: transparent;
+}
+
+.plat-user-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.plat-user-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.plat-user-text span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--md-sys-color-on-surface-variant);
+  flex: none;
+}
+
+.plat-icon-btn:hover {
+  background: var(--edu-hover);
+}
+
+/* ── Contenido ──────────────────────────────────────────────────────── */
+.plat-main {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 24px 56px;
+}
+
+.plat-page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.plat-eyebrow {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--md-sys-color-primary);
+}
+
+.plat-title {
+  margin: 0;
+  font-family: var(--md-ref-typeface-brand);
+  font-size: 36px;
+  line-height: 1.08;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.plat-lede {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-head-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* ── Botones ────────────────────────────────────────────────────────── */
+.plat-btn {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--md-ref-typeface-plain);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.plat-btn .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.plat-btn.filled {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.plat-btn.filled:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 88%, var(--md-sys-color-on-primary));
+}
+
+/* Dirección A · Relieve suave, solo para la acción primaria de la cabecera. */
+.plat-btn.filled.plat-crear-btn {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 20px;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--md-sys-color-primary) 84%, white) 0%,
+    var(--md-sys-color-primary) 100%
+  );
+  box-shadow:
+    0 9px 22px -12px color-mix(in srgb, var(--md-sys-color-primary) 70%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 28%, transparent);
+  transition:
+    background 160ms ease,
+    box-shadow 160ms ease,
+    transform 120ms ease;
+}
+
+.plat-btn.filled.plat-crear-btn:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--md-sys-color-primary) 76%, white) 0%,
+    color-mix(in srgb, var(--md-sys-color-primary) 94%, var(--md-sys-color-on-primary)) 100%
+  );
+  box-shadow:
+    0 13px 26px -12px color-mix(in srgb, var(--md-sys-color-primary) 78%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 32%, transparent);
+  transform: translateY(-1px);
+}
+
+.plat-btn.filled.plat-crear-btn:active {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.15);
+  transform: translateY(0);
+}
+
+.plat-btn.filled.plat-crear-btn:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--md-sys-color-primary) 44%, transparent);
+  outline-offset: 3px;
+}
+
+.plat-btn.tonal {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.plat-btn.tonal:hover {
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-secondary-container) 86%,
+    var(--md-sys-color-on-secondary-container)
+  );
+}
+
+.plat-btn.text {
+  color: var(--md-sys-color-primary);
+  padding: 0 12px;
+}
+
+.plat-btn.text:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 45%, transparent);
+}
+
+.plat-btn.danger {
+  background: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error);
+}
+
+.plat-btn.danger:hover {
+  background: color-mix(in srgb, var(--md-sys-color-error) 88%, var(--md-sys-color-on-error));
+}
+
+.plat-btn.danger-outlined {
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-error);
+  color: var(--md-sys-color-error);
+}
+
+.plat-btn.danger-text {
+  color: var(--md-sys-color-error);
+  padding: 0 12px;
+}
+
+.plat-btn.danger-text:hover {
+  background: color-mix(in srgb, var(--md-sys-color-error-container) 40%, transparent);
+}
+
+.plat-btn.danger-outlined:hover {
+  background: color-mix(in srgb, var(--md-sys-color-error-container) 40%, transparent);
+}
+
+.plat-btn.small {
+  height: 32px;
+  padding: 0 13px;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.plat-btn.small .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.plat-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* === Botones de los modales · dirección A «Relieve suave» === */
+.plat-modal-foot .plat-btn {
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    color 160ms ease,
+    transform 120ms ease;
+}
+
+.plat-modal-foot .plat-btn.text {
+  padding: 0 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-modal-foot .plat-btn.text:hover {
+  color: var(--md-sys-color-on-surface);
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent);
+}
+
+.plat-modal-foot .plat-btn.filled:not(:disabled) {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--md-sys-color-primary) 88%, white) 0%,
+      var(--md-sys-color-primary) 58%
+    ),
+    var(--md-sys-color-primary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 9px 22px -12px color-mix(in srgb, var(--md-sys-color-primary) 64%, transparent);
+}
+
+.plat-modal-foot .plat-btn.filled:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 13px 26px -12px color-mix(in srgb, var(--md-sys-color-primary) 74%, transparent);
+}
+
+.plat-modal-foot .plat-btn.filled:not(:disabled):active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.15),
+    0 4px 10px -8px color-mix(in srgb, var(--md-sys-color-primary) 60%, transparent);
+}
+
+.plat-modal-foot .plat-btn.danger:not(:disabled) {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--md-sys-color-error) 86%, white) 0%,
+      var(--md-sys-color-error) 58%
+    ),
+    var(--md-sys-color-error);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 9px 22px -12px color-mix(in srgb, var(--md-sys-color-error) 58%, transparent);
+}
+
+.plat-modal-foot .plat-btn.danger:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 13px 26px -12px color-mix(in srgb, var(--md-sys-color-error) 64%, transparent);
+}
+
+.plat-modal-foot .plat-btn.danger:not(:disabled):active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plat-modal-foot .plat-btn {
+    transition: none;
+  }
+}
+
+/* ── Métricas ───────────────────────────────────────────────────────── */
+.plat-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: hidden;
+  margin-bottom: 16px;
+  border: 1px solid var(--edu-borde-tarjeta);
+  border-radius: 15px;
+  background: var(--edu-superficie);
+}
+
+.plat-metric {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 84px;
+  padding: 14px 17px;
+  border-left: 1px solid var(--edu-borde-tarjeta);
+}
+
+.plat-metric:first-child {
+  border-left: 0;
+}
+
+.plat-metric-punto {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--plat-warning);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--plat-warning) 12%, transparent);
+}
+
+.plat-metric-punto.ok {
+  background: var(--md-sys-color-success);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-sys-color-success) 12%, transparent);
+}
+
+.plat-metric-punto.warn {
+  background: var(--plat-warning-dot);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--plat-warning-dot) 16%, transparent);
+}
+
+.plat-metric-punto.bad {
+  background: var(--md-sys-color-error);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-sys-color-error) 12%, transparent);
+}
+
+.plat-metric-body {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 7px;
+  line-height: 1.15;
+}
+
+.plat-metric-body strong {
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.plat-metric-body span {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* ── Toolbar ────────────────────────────────────────────────────────── */
+.plat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 12px;
+  flex-wrap: wrap;
+}
+
+.plat-search {
+  flex: 1 1 250px;
+  height: 44px;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: inset 0 0 0 1px var(--edu-borde-control);
+}
+
+.plat-search:focus-within {
+  box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
+}
+
+.plat-search .material-symbols-outlined {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 20px;
+}
+
+.plat-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--md-sys-color-on-surface);
+}
+
+.plat-search input::placeholder {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.85;
+}
+
+.plat-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.plat-chip {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+  box-shadow: inset 0 0 0 1px var(--edu-borde-control);
+}
+
+.plat-chip:hover {
+  background: var(--edu-hover);
+}
+
+.plat-chip.active {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  box-shadow: none;
+}
+
+.plat-chip b {
+  font-weight: 600;
+  opacity: 0.65;
+}
+
+/* ── Baja programada ────────────────────────────────────────────────── */
+.plat-banner-baja {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid
+    color-mix(in srgb, var(--md-sys-color-error) 30%, var(--md-sys-color-outline-variant));
+  border-radius: 13px;
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-error-container) 38%,
+    var(--md-sys-color-surface-container-lowest)
+  );
+  color: var(--md-sys-color-on-error-container);
+}
+
+.plat-banner-baja-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  align-self: center;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-error-container) 75%,
+    var(--md-sys-color-surface-container-lowest)
+  );
+}
+
+.plat-banner-baja-icon .material-symbols-outlined {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.plat-banner-baja-copy {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.3;
+}
+
+.plat-banner-baja-copy strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.plat-banner-baja-copy span {
+  display: block;
+  margin-top: 2px;
+  color: color-mix(
+    in srgb,
+    var(--md-sys-color-on-error-container) 78%,
+    var(--md-sys-color-surface-container-lowest)
+  );
+  font-size: 11.5px;
+}
+
+.plat-banner-baja-btn {
+  flex: none;
+  color: var(--md-sys-color-on-error-container);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-sys-color-error) 26%, transparent);
+}
+
+.plat-banner-baja-btn:hover {
+  background: color-mix(in srgb, var(--md-sys-color-error-container) 65%, transparent);
+}
+
+/* ── Tabla ──────────────────────────────────────────────────────────── */
+.plat-sheet {
+  background: var(--md-sys-color-surface-container-lowest);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 0 0 1px var(--md-sys-color-outline-variant),
+    0 1px 2px rgba(27, 27, 31, 0.05),
+    0 10px 28px rgba(27, 27, 31, 0.05);
+  overflow: hidden;
+}
+
+.plat-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.plat-table thead th {
+  text-align: left;
+  padding: 11px 16px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--md-sys-color-on-surface-variant);
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-surface-container-low) 55%,
+    var(--md-sys-color-surface-container-lowest)
+  );
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  white-space: nowrap;
+}
+
+.plat-table tbody td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  vertical-align: middle;
+}
+
+.plat-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.plat-table tbody tr {
+  transition: background 0.12s ease;
+}
+
+.plat-fila {
+  cursor: pointer;
+}
+
+.plat-fila-abierta td {
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-primary-container) 28%,
+    var(--md-sys-color-surface-container-lowest)
+  );
+}
+
+.plat-table .plat-fila-abierta:hover td {
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-primary-container) 36%,
+    var(--md-sys-color-surface-container-lowest)
+  );
+}
+
+.plat-th-acciones {
+  width: 52px;
+  text-align: right !important;
+}
+
+.plat-td-toggle {
+  width: 52px;
+  padding-left: 0 !important;
+  text-align: right;
+}
+
+.plat-row-toggle {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--md-sys-color-on-surface-variant);
+  vertical-align: middle;
+}
+
+.plat-row-toggle:hover {
+  background: var(--edu-hover);
+  color: var(--md-sys-color-on-surface);
+}
+
+.plat-row-toggle:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+.plat-row-toggle .material-symbols-outlined {
+  font-size: 22px;
+  transition: transform 0.15s ease;
+}
+
+.plat-fila-acciones td {
+  padding: 0 !important;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.plat-fila-acciones[hidden] {
+  display: none !important;
+}
+
+.plat-inline-acciones {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-surface-container-low) 58%,
+    var(--md-sys-color-surface-container-lowest)
+  );
+}
+
+.plat-inline-acciones .plat-btn {
+  height: 32px;
+  font-size: 12px;
+}
+
+.plat-accion-baja {
+  margin-left: auto;
+}
+
+.plat-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.plat-table tbody tr:hover td {
+  background: var(--edu-hover);
+}
+
+.plat-table .plat-row-baja td {
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-error-container) 16%,
+    var(--md-sys-color-surface-container-lowest)
+  );
+}
+
+.plat-table .plat-row-baja:hover td {
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-error-container) 24%,
+    var(--md-sys-color-surface-container-lowest)
+  );
+}
+
+.plat-table .plat-row-baja td:first-child {
+  box-shadow: inset 3px 0 0 var(--md-sys-color-error);
+}
+
+.plat-colegio-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 230px;
+}
+
+.plat-colegio-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.plat-table tbody tr:nth-child(even) .plat-colegio-avatar {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.plat-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.plat-code {
+  font-size: 11.5px;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-top: 1px;
+}
+
+.plat-code code {
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 11px;
+}
+
+.plat-admin-cell {
+  min-width: 180px;
+}
+
+.plat-admin-cell strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.plat-admin-cell span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-top: 1px;
+}
+
+.plat-admin-cell .plat-sin-admin {
+  font-size: 12px;
+  color: var(--md-sys-color-error);
+}
+
+.plat-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--md-sys-color-success-container);
+  color: var(--md-sys-color-on-success-container);
+}
+
+.plat-estado .plat-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--md-sys-color-success);
+}
+
+.plat-estado.suspendido {
+  background: var(--plat-warning-container);
+  color: var(--plat-on-warning-container);
+}
+
+.plat-estado.suspendido .plat-dot {
+  background: var(--plat-warning);
+}
+
+.plat-estado.baja {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.plat-estado.baja .plat-dot {
+  background: var(--md-sys-color-error);
+}
+
+.plat-restante {
+  display: block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--md-sys-color-error);
+  white-space: nowrap;
+}
+
+.plat-acciones {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.plat-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--md-sys-color-primary);
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.plat-link:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 50%, transparent);
+}
+
+.plat-empty {
+  padding: 42px 20px;
+  text-align: center;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 13px;
+}
+
+.plat-alerta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  font-size: 12.5px;
+}
+
+.plat-cargando {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: var(--md-ref-typeface-plain);
+  text-align: center;
+}
+
+/* ── Drawer ─────────────────────────────────────────────────────────── */
+.plat-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.38);
+  animation: plat-fade 0.18s ease;
+}
+
+.plat-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 45;
+  height: 100dvh;
+  width: min(430px, 100%);
+  background: var(--md-sys-color-surface);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-direction: column;
+  animation: plat-slide 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.plat-drawer-head {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.plat-drawer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.plat-drawer-id {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.plat-drawer-id .plat-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+
+.plat-drawer-id h2 {
+  margin: 0;
+  font-family: var(--md-ref-typeface-brand);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.plat-drawer-id p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-drawer-body {
+  padding: 18px 20px 28px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.plat-section-label {
+  margin: 0 0 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--md-sys-color-primary);
+}
+
+.plat-recuperaciones {
+  margin: 0 0 18px;
+  padding: 18px 20px;
+  border: 1px solid
+    color-mix(in srgb, var(--md-sys-color-primary) 28%, var(--md-sys-color-outline-variant));
+  border-radius: 18px;
+  background: color-mix(
+    in srgb,
+    var(--md-sys-color-primary-container) 40%,
+    var(--md-sys-color-surface)
+  );
+}
+
+.plat-recuperaciones-head h2 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.plat-recuperaciones-head p {
+  margin: 0;
+  max-width: 70ch;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.plat-recuperaciones-lista {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.plat-recuperacion-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--md-sys-color-surface);
+}
+
+.plat-recuperacion-row > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plat-recuperacion-row span,
+.plat-recuperacion-row small {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 600px) {
+  .plat-recuperacion-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .plat-recuperacion-row .plat-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.plat-panel {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--edu-superficie);
+  box-shadow: inset 0 0 0 1px var(--edu-borde-tarjeta);
+}
+
+.plat-admin-panel {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.plat-admin-panel .plat-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 11px;
+}
+
+.plat-admin-panel .who {
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.plat-admin-panel .who strong {
+  display: block;
+  font-size: 13px;
+}
+
+.plat-admin-panel .who span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-panel-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.plat-data-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  margin: 0;
+}
+
+.plat-data-list div {
+  min-width: 0;
+}
+
+.plat-data-list dt {
+  font-size: 10.5px;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-bottom: 1px;
+}
+
+.plat-data-list dd {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plat-danger-zone {
+  border-radius: 12px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--md-sys-color-error-container) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-sys-color-error) 35%, transparent);
+}
+
+.plat-danger-zone p {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-danger-zone .plat-btn {
+  width: 100%;
+}
+
+/* ── Modales ────────────────────────────────────────────────────────── */
+.plat-modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, #000 58%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: plat-fade 0.15s ease;
+  overflow: auto;
+}
+
+.plat-modal {
+  width: min(560px, 100%);
+  max-height: min(88dvh, 760px);
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 70%, transparent);
+  border-radius: 24px;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+  animation: plat-pop 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.plat-modal-head {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 22px 0;
+  text-align: center;
+}
+
+.plat-modal-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.plat-modal-icon.peligro {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.plat-modal-head h2 {
+  margin: 0;
+  font-family: var(--md-ref-typeface-brand);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.plat-modal-head p {
+  max-width: 44ch;
+  margin: 0 auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: center;
+}
+
+.plat-modal-close {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+}
+
+.plat-modal-body {
+  padding: 18px 22px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.plat-modal-body p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-modal-body p strong {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+}
+
+.plat-modal-foot {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 22px 22px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.plat-callout {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.plat-callout .material-symbols-outlined {
+  font-size: 19px;
+  margin-top: 1px;
+}
+
+.plat-callout ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.plat-callout li + li {
+  margin-top: 3px;
+}
+
+.plat-export-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+}
+
+.plat-export-row .material-symbols-outlined {
+  color: var(--md-sys-color-primary);
+}
+
+.plat-export-row .file {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.3;
+}
+
+.plat-export-row .file strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plat-export-row .file span {
+  display: block;
+  font-size: 10.5px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.plat-field label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.plat-field label code,
+.plat-field small code {
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--md-sys-color-error);
+}
+
+.plat-field input {
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  padding: 0 13px;
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: inset 0 0 0 1px var(--edu-borde-control);
+  font: inherit;
+  font-size: 14px;
+  color: var(--md-sys-color-on-surface);
+  outline: none;
+}
+
+.plat-field input:focus {
+  box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
+}
+
+.plat-field input.codigo {
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.plat-field small {
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-perfil-foto {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.plat-perfil-avatar {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--md-sys-color-primary-container);
+  background-position: center;
+  background-size: cover;
+  color: var(--md-sys-color-on-primary-container);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.plat-perfil-avatar.con-foto {
+  color: transparent;
+}
+
+.plat-perfil-foto-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.plat-perfil-foto-copy strong {
+  font-size: 12.5px;
+}
+
+.plat-perfil-foto-copy small {
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-perfil-foto-acciones {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 1px;
+  margin-left: -10px;
+}
+
+.plat-perfil-foto-acciones .plat-btn {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.plat-perfil-seguridad {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 13px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.plat-perfil-seguridad > .material-symbols-outlined {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 18px;
+}
+
+.plat-perfil-seguridad > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plat-perfil-seguridad strong {
+  font-size: 12.5px;
+}
+
+.plat-perfil-seguridad small {
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.plat-perfil-seguridad .plat-btn {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.plat-password-control {
+  position: relative;
+}
+
+.plat-password-control input {
+  width: 100%;
+  padding-right: 44px;
+}
+
+.plat-password-eye {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--md-sys-color-on-surface-variant);
+  transform: translateY(-50%);
+}
+
+.plat-password-eye:hover {
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.plat-password-eye .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.plat-reglas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 10px;
+  margin-top: 3px;
+}
+
+.plat-regla {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.plat-regla .material-symbols-outlined {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.plat-regla.cumplida {
+  color: var(--md-sys-color-success);
+}
+
+.plat-regla.cumplida .material-symbols-outlined {
+  color: var(--md-sys-color-success);
+}
+
+.plat-nota {
+  margin: 1px 0 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.plat-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.plat-error {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+  font-size: 12px;
+}
+
+.plat-password {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container-low);
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline-variant);
+}
+
+.plat-password code {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  word-break: break-all;
+  color: var(--md-sys-color-on-surface);
+}
+
+/* ── Animaciones ────────────────────────────────────────────────────── */
+@keyframes plat-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes plat-slide {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes plat-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+}
+
+/* ── Responsive ─────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .plat-topbar {
+    gap: 12px;
+    padding: 0 16px;
+  }
+
+  .plat-nav,
+  .plat-brand-scope,
+  .plat-user-text {
+    display: none;
+  }
+
+  .plat-main {
+    padding: 16px 16px 48px;
+  }
+
+  .plat-page-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .plat-title {
+    font-size: 30px;
+  }
+
+  .plat-head-actions {
+    width: 100%;
+  }
+
+  .plat-head-actions .plat-btn.filled {
+    flex: 1;
+  }
+
+  .plat-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .plat-metric {
+    padding: 11px 13px;
+  }
+
+  .plat-banner-baja {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .plat-banner-baja-btn {
+    margin-left: 45px;
+  }
+
+  .plat-toolbar {
+    gap: 8px;
+  }
+
+  .plat-search {
+    flex-basis: 100%;
+  }
+
+  .plat-chips {
+    width: 100%;
+  }
+
+  /* Tabla → fichas apiladas */
+  .plat-table,
+  .plat-table thead,
+  .plat-table tbody,
+  .plat-table tr,
+  .plat-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .plat-table thead {
+    display: none;
+  }
+
+  .plat-sheet {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .plat-table tbody tr {
+    background: var(--md-sys-color-surface-container-lowest);
+    border-radius: 14px;
+    margin-bottom: 10px;
+    box-shadow:
+      inset 0 0 0 1px var(--md-sys-color-outline-variant),
+      0 1px 2px rgba(27, 27, 31, 0.05);
+    padding: 12px;
+  }
+
+  .plat-fila {
+    position: relative;
+  }
+
+  /* El fondo de estado de una ficha se pinta en una capa que cubre también
+     el padding de la tarjeta; si se pinta en cada td, los huecos de 3 px y
+     el padding inferior dejan franjas blancas. */
+  .plat-fila::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: 14px;
+    background: var(--plat-fila-fondo, transparent);
+    pointer-events: none;
+  }
+
+  .plat-table tbody .plat-fila > td:not(.plat-td-toggle) {
+    position: relative;
+    z-index: 1;
+    background: transparent;
+  }
+
+  .plat-table tbody .plat-td-toggle {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
+    width: 32px;
+    height: 32px;
+    min-width: 0;
+    padding: 0 !important;
+    border: 0;
+    background: transparent;
+  }
+
+  .plat-row-toggle {
+    width: 32px;
+    height: 32px;
+  }
+
+  .plat-colegio-cell {
+    padding-right: 34px;
+  }
+
+  .plat-table tbody tr.plat-fila-acciones {
+    margin: -10px 0 10px;
+    padding: 0;
+    border-radius: 0 0 14px 14px;
+    background: transparent;
+    box-shadow:
+      inset 0 0 0 1px var(--md-sys-color-outline-variant),
+      0 1px 2px rgba(27, 27, 31, 0.05);
+  }
+
+  .plat-fila-acciones td {
+    display: block;
+    padding: 0 !important;
+    border: 0;
+  }
+
+  .plat-inline-acciones {
+    border-top: 0;
+    border-radius: 0 0 14px 14px;
+    padding: 9px 12px 11px;
+  }
+
+  .plat-accion-baja {
+    margin-left: 0;
+  }
+
+  .plat-table tbody tr:hover td {
+    background: transparent;
+  }
+
+  .plat-table tbody td {
+    border: 0;
+    padding: 3px 0;
+  }
+
+  /* En fichas el color de estado va en la tarjeta completa, no en cada td:
+     los td tienen padding y el fondo blanco de la tarjeta asomaría entre ellos. */
+  .plat-table .plat-fila-abierta {
+    --plat-fila-fondo: color-mix(
+      in srgb,
+      var(--md-sys-color-primary-container) 28%,
+      var(--md-sys-color-surface-container-lowest)
+    );
+  }
+
+  .plat-table .plat-fila-abierta:hover {
+    --plat-fila-fondo: color-mix(
+      in srgb,
+      var(--md-sys-color-primary-container) 36%,
+      var(--md-sys-color-surface-container-lowest)
+    );
+  }
+
+  .plat-table .plat-fila-abierta td {
+    background: transparent;
+  }
+
+  .plat-table .plat-row-baja {
+    --plat-fila-fondo: color-mix(
+      in srgb,
+      var(--md-sys-color-error-container) 16%,
+      var(--md-sys-color-surface-container-lowest)
+    );
+    background: transparent;
+    box-shadow:
+      inset 3px 0 0 var(--md-sys-color-error),
+      inset 0 0 0 1px var(--md-sys-color-outline-variant);
+  }
+
+  .plat-table .plat-row-baja:hover {
+    --plat-fila-fondo: color-mix(
+      in srgb,
+      var(--md-sys-color-error-container) 24%,
+      var(--md-sys-color-surface-container-lowest)
+    );
+  }
+
+  .plat-table .plat-row-baja td {
+    background: transparent;
+  }
+
+  .plat-table .plat-row-baja td:first-child {
+    box-shadow: none;
+  }
+
+  .plat-colegio-cell {
+    min-width: 0;
+  }
+
+  .plat-admin-cell {
+    min-width: 0;
+    margin-top: 6px;
+    padding-left: 45px;
+  }
+
+  .plat-admin-cell::before {
+    content: 'Administrador';
+    display: block;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+
+  .plat-td-estado {
+    margin-top: 7px;
+    padding-left: 45px;
+  }
+
+  .plat-td-estado::before {
+    content: 'Estado';
+    display: block;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--md-sys-color-on-surface-variant);
+    margin-bottom: 3px;
+  }
+
+  .plat-acciones {
+    justify-content: flex-start;
+    margin-top: 8px;
+    padding-left: 45px;
+    flex-wrap: wrap;
+  }
+
+  .plat-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .plat-drawer {
+    width: 100%;
+  }
+
+  .plat-modal-foot {
+    flex-wrap: wrap;
+  }
+
+  .plat-modal-foot .plat-btn {
+    flex: 1;
+  }
+}
+
+/* Tableta (601–900): la cabecera y las métricas conservan el patrón de
+   escritorio. El botón no se estira a ancho completo; solo ocurre en móvil. */
+@media (min-width: 601px) and (max-width: 900px) {
+  .plat-page-head {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 20px;
+  }
+
+  .plat-head-actions {
+    width: auto;
+  }
+
+  .plat-head-actions .plat-btn.filled {
+    flex: 0 0 auto;
+  }
+
+  .plat-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .plat-metric {
+    padding: 14px 17px;
+  }
+}
+
+/* Tableta ancha: la tabla conserva filas de escritorio; entra en 701–900.
+   A 601–700 se queda en fichas porque las cuatro columnas no caben. */
+@media (min-width: 701px) and (max-width: 900px) {
+  .plat-table {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .plat-table thead {
+    display: table-header-group;
+  }
+
+  .plat-table tbody {
+    display: table-row-group;
+  }
+
+  .plat-table tr {
+    display: table-row;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .plat-table th,
+  .plat-table td {
+    display: table-cell;
+  }
+
+  .plat-table tbody td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  }
+
+  .plat-table tbody tr:hover td {
+    background: var(--edu-hover);
+  }
+
+  .plat-sheet {
+    background: var(--md-sys-color-surface-container-lowest);
+    border-radius: 16px;
+    box-shadow:
+      inset 0 0 0 1px var(--md-sys-color-outline-variant),
+      0 1px 2px rgba(27, 27, 31, 0.05);
+    overflow: hidden;
+  }
+
+  .plat-fila {
+    position: static;
+  }
+
+  .plat-fila::before {
+    display: none;
+  }
+
+  .plat-table tbody .plat-fila > td:not(.plat-td-toggle) {
+    position: static;
+    z-index: auto;
+  }
+
+  .plat-table tbody .plat-td-toggle {
+    position: static;
+    top: auto;
+    right: auto;
+    z-index: auto;
+    width: 52px;
+    height: auto;
+    padding: 12px 14px 12px 0 !important;
+  }
+
+  .plat-td-toggle {
+    position: static;
+    width: 52px;
+    padding-left: 0 !important;
+  }
+
+  .plat-colegio-cell {
+    min-width: 230px;
+    padding-right: 0;
+  }
+
+  .plat-admin-cell {
+    min-width: 180px;
+    margin-top: 0;
+    padding-left: 14px;
+  }
+
+  .plat-admin-cell::before,
+  .plat-td-estado::before {
+    display: none;
+  }
+
+  .plat-td-estado {
+    margin-top: 0;
+    padding-left: 14px;
+  }
+
+  .plat-fila-acciones td {
+    display: table-cell;
+    padding: 0 !important;
+  }
+
+  .plat-table tbody tr.plat-fila-acciones {
+    display: table-row;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .plat-inline-acciones {
+    border-radius: 0;
+    padding: 10px 16px 12px;
+  }
+}
+
+/* En fichas, la tarjeta abierta y sus acciones forman una sola pieza:
+   la tarjeta pierde las esquinas inferiores y el panel de acciones las
+   recupera abajo, sin un borde recto exterior entre ambas. */
+@media (max-width: 700px) {
+  .plat-table .plat-fila-abierta {
+    margin-bottom: 0;
+    border-radius: 14px 14px 0 0;
+  }
+
+  .plat-table .plat-fila-abierta::before {
+    border-radius: 14px 14px 0 0;
+  }
+
+  .plat-table tbody tr.plat-fila-acciones {
+    margin: 0 0 10px;
+    border-radius: 0 0 14px 14px;
+  }
+}
+
+@media (max-width: 600px) {
+  .plat-banner-baja {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon titulo boton'
+      'texto texto texto';
+    align-items: center;
+    gap: 4px 9px;
+    padding: 11px 13px;
+  }
+
+  .plat-banner-baja-icon {
+    grid-area: icon;
+  }
+
+  .plat-banner-baja-copy {
+    display: contents;
+  }
+
+  .plat-banner-baja-copy strong {
+    grid-area: titulo;
+  }
+
+  .plat-banner-baja-copy span {
+    grid-area: texto;
+    margin-top: 0;
+  }
+
+  .plat-banner-baja-btn {
+    grid-area: boton;
+    margin-left: 0;
+  }
+
+  .plat-chips {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .plat-chip {
+    width: 100%;
+    min-height: 44px;
+    height: auto;
+    justify-content: center;
+    padding: 8px 14px;
+    font-size: 12.5px;
+    text-align: center;
+  }
+
+  .plat-inline-acciones {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px 12px;
+  }
+
+  .plat-inline-acciones .plat-btn {
+    width: 100%;
+    height: 44px;
+    justify-content: flex-start;
+    padding: 0 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    text-align: left;
+  }
+
+  .plat-inline-acciones .plat-btn .material-symbols-outlined {
+    font-size: 19px;
+  }
+
+  .plat-accion-baja {
+    margin-left: 0;
+  }
+
+  .plat-modal-scrim {
+    place-items: end center;
+    padding: 0;
+  }
+
+  .plat-modal {
+    width: 100%;
+    max-height: calc(100dvh - 14px);
+    border-radius: 24px 24px 0 0;
+  }
+
+  .plat-perfil-foto {
+    gap: 12px;
+  }
+
+  .plat-perfil-seguridad {
+    flex-wrap: wrap;
+  }
+
+  .plat-perfil-seguridad .plat-btn {
+    margin-left: 42px;
+  }
+
+  .plat-reglas {
+    grid-template-columns: 1fr;
+  }
+
+  .plat-modal-foot {
+    flex-direction: column;
+    align-items: stretch;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .plat-modal-foot .plat-btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plat-modal,
+  .plat-modal-scrim {
+    animation: none;
+  }
+}

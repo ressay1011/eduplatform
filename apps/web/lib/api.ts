@@ -6,6 +6,7 @@
 import type {
   ActualizarRolRequest,
   ActualizarUsuarioRequest,
+  ActualizarPerfilPlataforma,
   ApiResponse,
   ContextoColegioPublico,
   CrearRolRequest,
@@ -27,9 +28,24 @@ import type {
   ListaUsuarios,
   LoginRequest,
   LoginResponse,
+  PlataformaLoginResponse,
   MeResponse,
   PasswordRestablecida,
+  PasswordRestablecidaPorToken,
   PermisoCatalogoItem,
+  RestablecerConTokenRequest,
+  CambiarEstadoColegio,
+  ColegioCreadoPlataforma,
+  CrearColegioPlataforma,
+  DesbloqueoAdminPlataforma,
+  EliminarColegioPlataforma,
+  ListaColegiosPlataforma,
+  PasswordTemporalPlataforma,
+  PerfilPlataformaActualizado,
+  RestaurarColegioPlataforma,
+  SolicitudRecuperacionAdminPlataforma,
+  SolicitudRecuperacionCreada,
+  SolicitudRecuperacionListado,
   PersonaAcudiente,
   PersonaEmpleado,
   PersonaEstudiante,
@@ -37,8 +53,34 @@ import type {
   UsuarioCreado,
   UsuarioListado,
 } from '@eduplatform/types';
+import { CSRF_HEADER } from '@eduplatform/types';
 
 const API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:4000/api';
+
+/**
+ * Token CSRF de la sesión activa. Vive en memoria (no en localStorage) y se
+ * renueva desde el login o `/auth/me`; se manda en cada mutación.
+ */
+let csrfToken: string | null = null;
+
+function guardarCsrf(token: string | undefined): void {
+  if (token !== undefined) csrfToken = token;
+}
+
+/**
+ * Si una mutación llega antes de que `/auth/me` haya hidratado el token (p. ej.
+ * recarga directa en una página), se pide la sesión una vez antes de enviarla.
+ * Si no hay sesión, la petición original sigue su curso y la API responde 401.
+ */
+async function asegurarCsrf(): Promise<void> {
+  if (csrfToken !== null) return;
+  try {
+    const sesion = await request<MeResponse>('/auth/me');
+    guardarCsrf(sesion.csrfToken);
+  } catch {
+    // Sin sesión: AuthGuard responderá 401/403 en la petición original.
+  }
+}
 
 /** Error de la API con el código estándar (ver ErrorCodes en @eduplatform/types). */
 export class ApiError extends Error {
@@ -46,10 +88,23 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+/** Opciones públicas para los clientes de módulos nuevos. */
+export interface OpcionesApi {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  timeoutMs?: number;
+  body?: unknown;
+}
+
+/** Punto de entrada para clientes de módulos; mantiene CSRF y errores. */
+export function pedirApi<T>(path: string, options: OpcionesApi = {}): Promise<T> {
+  return request<T>(path, options);
 }
 
 interface RequestOptions {
@@ -63,18 +118,32 @@ interface RequestOptions {
   body?: unknown;
 }
 
-/** Extrae {code,message} del cuerpo de error (unknown → tipado, sin casts). */
-function leerError(body: unknown): { code: string; message: string } | null {
+/** Extrae {code,message,details} del cuerpo de error (unknown → tipado). */
+function leerError(body: unknown): { code: string; message: string; details?: unknown } | null {
   if (typeof body !== 'object' || body === null || !('error' in body)) return null;
   const error: unknown = body.error;
   if (typeof error !== 'object' || error === null) return null;
   const code: unknown = Reflect.get(error, 'code');
   const message: unknown = Reflect.get(error, 'message');
   if (typeof code !== 'string' || typeof message !== 'string') return null;
-  return { code, message };
+  return { code, message, details: Reflect.get(error, 'details') };
 }
 
+/** Rutas públicas que no tienen (ni necesitan) token CSRF. */
+const RUTAS_PUBLICAS = new Set([
+  '/auth/login',
+  '/auth/solicitud-recuperacion',
+  '/auth/recuperar-password',
+]);
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const metodo = options.method ?? 'GET';
+  const muta = metodo !== 'GET';
+  // El login y la solicitud pública no tienen sesión: no deben pedir `/me`.
+  if (muta && !RUTAS_PUBLICAS.has(path) && csrfToken === null) {
+    await asegurarCsrf();
+  }
+
   // Timeout de 15s: un request colgado no debe dejar la UI en "cargando" eterno.
   const controlador = new AbortController();
   const temporizador = setTimeout(() => controlador.abort(), options.timeoutMs ?? 15_000);
@@ -82,10 +151,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
-      method: options.method ?? 'GET',
+      method: metodo,
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
+        ...(muta && csrfToken !== null ? { [CSRF_HEADER]: csrfToken } : {}),
       },
       signal: controlador.signal,
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
@@ -111,6 +181,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       res.status,
       error?.code ?? 'INTERNAL_ERROR',
       error?.message ?? 'Error inesperado del servidor.',
+      error?.details,
     );
   }
 
@@ -135,19 +206,31 @@ export function claveCodigo(codigo: string): readonly ['contexto-colegio', strin
   return ['contexto-colegio', `cod:${codigo.toLowerCase()}`] as const;
 }
 
-/** Login de usuario de colegio (guarda la cookie httpOnly). */
-export function iniciarSesion(dto: LoginRequest): Promise<LoginResponse> {
-  return request('/auth/login', { method: 'POST', body: dto });
+/** Login de usuario de colegio (guarda la cookie httpOnly y el token CSRF). */
+export async function iniciarSesion(
+  dto: LoginRequest,
+): Promise<LoginResponse | PlataformaLoginResponse> {
+  csrfToken = null;
+  const respuesta = await request<LoginResponse | PlataformaLoginResponse>('/auth/login', {
+    method: 'POST',
+    body: dto,
+  });
+  guardarCsrf(respuesta.csrfToken);
+  return respuesta;
 }
 
-/** Sesión activa (usuario, colegio, permisos). */
-export function getSesion(): Promise<MeResponse> {
-  return request('/auth/me');
+/** Sesión activa (usuario, colegio, permisos) y token CSRF vigente. */
+export async function getSesion(): Promise<MeResponse> {
+  const sesion = await request<MeResponse>('/auth/me');
+  guardarCsrf(sesion.csrfToken);
+  return sesion;
 }
 
 /** Cierra la sesión en el servidor y limpia la cookie. */
-export function cerrarSesion(): Promise<{ cerrada: boolean }> {
-  return request('/auth/logout', { method: 'POST' });
+export async function cerrarSesion(): Promise<{ cerrada: boolean }> {
+  const respuesta = await request<{ cerrada: boolean }>('/auth/logout', { method: 'POST' });
+  csrfToken = null;
+  return respuesta;
 }
 
 // ---------------------------------------------------------------------------
@@ -203,12 +286,141 @@ export function resetearPassword(id: string): Promise<PasswordRestablecida> {
   return request(`/usuarios/${encodeURIComponent(id)}/reset-password`, { method: 'POST' });
 }
 
+/**
+ * Solicitud pública desde el login. La API responde 202 de forma genérica
+ * exista o no la cuenta; el cliente no debe inferir nada del resultado.
+ */
+export function solicitarRecuperacion(usuario: string): Promise<SolicitudRecuperacionCreada> {
+  return request('/auth/solicitud-recuperacion', {
+    method: 'POST',
+    body: { usuario },
+  });
+}
+
+/** Cola de solicitudes que ve el admin del colegio. */
+export function listarSolicitudesRecuperacion(): Promise<SolicitudRecuperacionListado[]> {
+  return request('/recuperacion/solicitudes');
+}
+
+/** Restablece la cuenta de una solicitud y devuelve la temporal una vez. */
+export function restablecerSolicitudRecuperacion(id: string): Promise<PasswordRestablecida> {
+  return request(`/recuperacion/solicitudes/${encodeURIComponent(id)}/restablecer`, {
+    method: 'POST',
+  });
+}
+
+/** Descarta una solicitud sin tocar la cuenta. */
+export function descartarSolicitudRecuperacion(id: string): Promise<{ id: string }> {
+  return request(`/recuperacion/solicitudes/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
 /** Cambio de contraseña (primer login forzado o cambio normal). */
+export function restablecerConToken(
+  dto: RestablecerConTokenRequest,
+): Promise<PasswordRestablecidaPorToken> {
+  return request('/auth/recuperar-password', { method: 'POST', body: dto });
+}
+
 export function cambiarPassword(dto: {
   passwordNueva: string;
   passwordActual?: string;
 }): Promise<{ actualizada: boolean }> {
   return request('/auth/cambiar-password', { method: 'POST', body: dto });
+}
+
+// ---------------------------------------------------------------------------
+// Plataforma (SUPER_ADMIN)
+// ---------------------------------------------------------------------------
+
+export function listarColegiosPlataforma(): Promise<ListaColegiosPlataforma> {
+  return request('/plataforma/colegios');
+}
+
+export function listarRecuperacionesAdminPlataforma(): Promise<
+  SolicitudRecuperacionAdminPlataforma[]
+> {
+  return request('/plataforma/recuperaciones');
+}
+
+export function restablecerRecuperacionAdminPlataforma(
+  solicitudId: string,
+): Promise<PasswordTemporalPlataforma> {
+  return request(`/plataforma/recuperaciones/${encodeURIComponent(solicitudId)}/restablecer`, {
+    method: 'POST',
+  });
+}
+
+export function actualizarPerfilPlataforma(
+  dto: ActualizarPerfilPlataforma,
+): Promise<PerfilPlataformaActualizado> {
+  return request('/plataforma/perfil', { method: 'PATCH', body: dto });
+}
+
+export function crearColegioPlataforma(
+  dto: CrearColegioPlataforma,
+): Promise<ColegioCreadoPlataforma> {
+  return request('/plataforma/colegios', { method: 'POST', body: dto });
+}
+
+export function resetPasswordAdminPlataforma(
+  colegioId: string,
+): Promise<PasswordTemporalPlataforma> {
+  return request(`/plataforma/colegios/${colegioId}/admin/reset-password`, {
+    method: 'POST',
+  });
+}
+
+export function desbloquearAdminPlataforma(colegioId: string): Promise<DesbloqueoAdminPlataforma> {
+  return request(`/plataforma/colegios/${colegioId}/admin/desbloquear`, {
+    method: 'POST',
+  });
+}
+
+export function solicitarBajaColegio(
+  colegioId: string,
+  codigo: string,
+): Promise<EliminarColegioPlataforma> {
+  return request(`/plataforma/colegios/${colegioId}?confirmar=${encodeURIComponent(codigo)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function restaurarColegio(colegioId: string): Promise<RestaurarColegioPlataforma> {
+  return request(`/plataforma/colegios/${colegioId}/restaurar`, { method: 'POST' });
+}
+
+export function cambiarEstadoColegio(
+  colegioId: string,
+  estado: CambiarEstadoColegio['estado'],
+): Promise<ColegioCreadoPlataforma['colegio']> {
+  return request(`/plataforma/colegios/${colegioId}/estado`, {
+    method: 'PATCH',
+    body: { estado },
+  });
+}
+
+/** La exportación no lleva el sobre {success,data}: es un archivo JSON. */
+export async function exportarDatosColegio(colegioId: string): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/plataforma/colegios/${colegioId}/export`, {
+      credentials: 'include',
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'No se pudo contactar el servidor.');
+  }
+  if (!res.ok) {
+    const json: unknown = await res.json().catch(() => null);
+    const error = leerError(json);
+    throw new ApiError(
+      res.status,
+      error?.code ?? 'INTERNAL_ERROR',
+      error?.message ?? 'No se pudo exportar el colegio.',
+    );
+  }
+  return res.blob();
 }
 
 // ---------------------------------------------------------------------------

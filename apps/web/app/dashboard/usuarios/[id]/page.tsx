@@ -3,7 +3,7 @@
 /**
  * /dashboard/usuarios/[id] — detalle y edición de un usuario.
  * Guarda datos (PATCH) y permisos (PUT) juntos; permite resetear la
- * contraseña (la API revoca sus sesiones y devuelve una temporal).
+ * contraseña (la API genera un enlace mágico de un solo uso).
  */
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -12,7 +12,7 @@ import { ErrorBanner } from '@/components/ErrorBanner';
 import { M3Button } from '@/components/M3Button';
 import { PaperBg } from '@/components/PaperBg';
 import { TextField } from '@/components/TextField';
-import { PantallaPasswordTemporal } from '@/components/usuarios/PantallaPasswordTemporal';
+import { PantallaEnlaceRecuperacion } from '@/components/usuarios/PantallaEnlaceRecuperacion';
 import { PermisosPicker } from '@/components/usuarios/PermisosPicker';
 import { useSesion } from '@/hooks/useSesion';
 import {
@@ -40,6 +40,7 @@ export default function EditarUsuarioPage() {
   const [nombres, setNombres] = useState('');
   const [apellidos, setApellidos] = useState('');
   const [nombreUsuario, setNombreUsuario] = useState('');
+  const [emailContacto, setEmailContacto] = useState('');
   const [tipoDocumento, setTipoDocumento] = useState<TipoDocumento>('CC');
   const [numeroDocumento, setNumeroDocumento] = useState('');
   const [activo, setActivo] = useState(true);
@@ -53,6 +54,7 @@ export default function EditarUsuarioPage() {
     setNombres(usuario.nombres);
     setApellidos(usuario.apellidos);
     setNombreUsuario(usuario.usuario);
+    setEmailContacto(usuario.emailContacto ?? '');
     setTipoDocumento((usuario.tipoDocumento as TipoDocumento | null) ?? 'CC');
     setNumeroDocumento(usuario.numeroDocumento);
     setActivo(usuario.activo);
@@ -79,6 +81,7 @@ export default function EditarUsuarioPage() {
       nombres,
       apellidos,
       usuario: nombreUsuario,
+      emailContacto: emailContacto.trim() === '' ? null : emailContacto.trim(),
       tipoDocumento,
       numeroDocumento,
       activo,
@@ -99,11 +102,7 @@ export default function EditarUsuarioPage() {
   };
 
   const onReset = async (): Promise<void> => {
-    if (
-      !window.confirm(
-        'Se generará una contraseña temporal y se cerrarán todas sus sesiones. ¿Continuar?',
-      )
-    ) {
+    if (!window.confirm('Se generará un enlace de recuperación de un solo uso. ¿Continuar?')) {
       return;
     }
     setMensaje(null);
@@ -164,10 +163,12 @@ export default function EditarUsuarioPage() {
               ) : null}
 
               {reset.data !== undefined ? (
-                <PantallaPasswordTemporal
-                  password={reset.data.passwordTemporal}
-                  titulo="Contraseña restablecida"
-                  descripcion={`Comparte esta contraseña con ${usuario.nombres} ${usuario.apellidos}. Sus sesiones anteriores fueron cerradas.`}
+                <PantallaEnlaceRecuperacion
+                  enlace={reset.data.enlace}
+                  enviado={reset.data.enviado}
+                  emailContacto={reset.data.emailContacto}
+                  titulo="Enlace de recuperación"
+                  descripcion={`Enlace para ${usuario.nombres} ${usuario.apellidos}. Sus sesiones anteriores se cerrarán al usarlo.`}
                   textoBoton="Entendido"
                   onContinuar={() => reset.reset()}
                 />
@@ -197,6 +198,8 @@ export default function EditarUsuarioPage() {
                   tipo="text"
                   value={nombreUsuario}
                   onChange={setNombreUsuario}
+                  disabled
+                  ayuda="El nombre de usuario se cambia desde Mi perfil, con tu contraseña actual."
                 />
 
                 <div className="form-grid">
