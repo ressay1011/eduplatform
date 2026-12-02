@@ -16,8 +16,8 @@ async function entrar(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByLabel('Nombre de usuario').fill(USUARIO);
   await page.getByRole('button', { name: /continuar/i }).click();
-  await expect(page.getByText(/Estás entrando como/)).toBeVisible();
-  await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
+  await expect(page.getByText(/Entrando como/)).toBeVisible();
+  await page.locator('#password').fill(PASSWORD);
   await page.getByRole('button', { name: /ingresar/i }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
@@ -63,7 +63,7 @@ test.describe('humo', () => {
     await page.goto('/login');
     await page.getByLabel('Nombre de usuario').fill(USUARIO);
     await page.getByRole('button', { name: /continuar/i }).click();
-    await page.getByLabel('Contraseña', { exact: true }).fill('ClaveIncorrecta123!');
+    await page.locator('#password').fill('ClaveIncorrecta123!');
     await page.getByRole('button', { name: /ingresar/i }).click();
 
     await expect(page.getByText(/incorrectos/i)).toBeVisible();
