@@ -21,6 +21,9 @@ import { SessionTokenService } from './session-token.service';
 @Module({
   imports: [
     // Rate limiting global por IP (ventana de 60s); login usa @Throttle estricto.
+    // El storage por defecto es memoria: con más de una instancia cada una
+    // lleva su propio contador. Si Render se escala, usar un storage compartido
+    // (Redis) o aceptar explícitamente que el límite se multiplica.
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: env.THROTTLE_LIMIT }]),
   ],
   controllers: [AuthController],

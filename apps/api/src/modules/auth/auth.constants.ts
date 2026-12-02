@@ -1,13 +1,32 @@
 /** Constantes del módulo de autenticación. */
 import { hash } from 'bcrypt';
 import { randomBytes } from 'node:crypto';
+import { env } from '../../config/env';
 
-/** Nombre de la cookie httpOnly que transporta la sesión. */
-export const SESION_COOKIE = 'eduplatform_sesion';
+/**
+ * Nombre de la cookie de sesión. En producción se usa el prefijo `__Host-`:
+ * el navegador exige `Secure`, `Path=/` y `Domain` ausente, y un subdominio no
+ * puede fijar una cookie con ese nombre (cookie tossing). En desarrollo HTTP se
+ * mantiene el nombre simple para que el login local siga funcionando.
+ */
+export function nombreCookieSesion(cookieSegura: boolean): string {
+  return cookieSegura ? '__Host-eduplatform_sesion' : 'eduplatform_sesion';
+}
 
-/** 12 horas de sesión normal; 30 días con "recordarme". */
+/** `Secure` es obligatorio fuera de desarrollo y con SameSite=None. */
+export const SESION_COOKIE_ES_SEGURA =
+  env.NODE_ENV === 'production' || env.COOKIE_SAMESITE === 'none';
+
+/**
+ * El prefijo `__Host-` solo se usa en producción (donde siempre hay HTTPS y
+ * `Secure`). En desarrollo se mantiene el nombre simple aunque SameSite=None
+ * exija `Secure`: así los tests y el login local no dependen del prefijo.
+ */
+export const SESION_COOKIE = nombreCookieSesion(env.NODE_ENV === 'production');
+
+/** 12 horas de sesión normal; 7 días con "recordarme". */
 export const SESION_TTL_MS = 12 * 60 * 60 * 1000;
-export const SESION_TTL_RECORDAR_MS = 30 * 24 * 60 * 60 * 1000;
+export const SESION_TTL_RECORDAR_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Fuerza bruta: intentos fallidos antes del bloqueo temporal (y su duración). */
 export const MAX_INTENTOS_FALLIDOS = 5;

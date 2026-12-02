@@ -1,8 +1,8 @@
 /**
  * AuthController — capa HTTP del auth (SIN lógica de negocio).
- * Rutas públicas: contexto-colegio, login, login-plataforma.
+ * Rutas públicas: contexto-colegio, login.
  * Rutas con sesión: logout, me, cambiar-password.
- * Rate limiting: global (100/min por IP) + estricto en los login (10/min).
+ * Rate limiting: global (100/min por IP) + estricto en los login (120/min).
  */
 import { Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -13,7 +13,6 @@ import {
   CodigoColegioSchema,
   ErrorCodes,
   LoginRequestSchema,
-  PlataformaLoginRequestSchema,
   type ApiResponse,
   type ContextoColegioPublico,
   type LoginResponse,
@@ -23,10 +22,11 @@ import {
 import { apiError } from '../../shared/api-error';
 import { env } from '../../config/env';
 import type { AuthContext, AuthenticatedRequest, RequestMeta } from './auth.types';
-import { SESION_COOKIE } from './auth.constants';
+import { SESION_COOKIE, SESION_COOKIE_ES_SEGURA } from './auth.constants';
 import { AuthService } from './auth.service';
 import { CurrentAuth } from './decorators/current-auth.decorator';
 import { AllowPendingPassword } from './decorators/allow-pending-password.decorator';
+import { CualquierSesion } from './decorators/any-session.decorator';
 import { Public } from './decorators/public.decorator';
 
 const THROTTLE_TTL_MS = 60_000;
@@ -79,7 +79,7 @@ export class AuthController {
 
   /**
    * Login de usuario de colegio. El colegio sale del código que lleva el
-   * identificador (`admin@juanaArias`); `codigo` es la pista del enlace.
+   * identificador (`admin@juanaArias`); ya no hay campo `codigo` en el body.
    */
   @Public()
   @Throttle({ default: { limit: env.THROTTLE_LOGIN_LIMIT, ttl: THROTTLE_TTL_MS } })
@@ -89,33 +89,15 @@ export class AuthController {
     @Body() body: unknown,
     @Req() req: AuthenticatedRequest,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<ApiResponse<LoginResponse>> {
+  ): Promise<ApiResponse<LoginResponse | PlataformaLoginResponse>> {
     const dto = LoginRequestSchema.parse(body);
     const { respuesta, token, expira } = await this.authService.login(dto, metaDeRequest(req));
     this.setCookieSesion(res, token, expira);
     return { success: true, data: respuesta };
   }
 
-  /** Login del nivel plataforma (equipo SaaS, sin colegio). */
-  @Public()
-  @Throttle({ default: { limit: env.THROTTLE_LOGIN_LIMIT, ttl: THROTTLE_TTL_MS } })
-  @Post('login-plataforma')
-  @HttpCode(200)
-  async loginPlataforma(
-    @Body() body: unknown,
-    @Req() req: AuthenticatedRequest,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<ApiResponse<PlataformaLoginResponse>> {
-    const dto = PlataformaLoginRequestSchema.parse(body);
-    const { respuesta, token, expira } = await this.authService.loginPlataforma(
-      dto,
-      metaDeRequest(req),
-    );
-    this.setCookieSesion(res, token, expira);
-    return { success: true, data: respuesta };
-  }
-
   /** Cierra la sesión actual (revoca en BD + limpia cookie). */
+  @CualquierSesion()
   @AllowPendingPassword()
   @Post('logout')
   @HttpCode(200)
@@ -125,11 +107,17 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<ApiResponse<{ cerrada: boolean }>> {
     await this.authService.logout(auth, metaDeRequest(req));
-    res.clearCookie(SESION_COOKIE, { path: '/' });
+    res.clearCookie(SESION_COOKIE, {
+      path: '/',
+      httpOnly: true,
+      secure: SESION_COOKIE_ES_SEGURA,
+      sameSite: env.COOKIE_SAMESITE,
+    });
     return { success: true, data: { cerrada: true } };
   }
 
   /** Datos de la sesión activa (usuario, colegio, permisos). */
+  @CualquierSesion()
   @AllowPendingPassword()
   @Get('me')
   me(@CurrentAuth() auth: AuthContext): ApiResponse<MeResponse> {
@@ -137,8 +125,11 @@ export class AuthController {
   }
 
   /** Cambio de contraseña (primer login forzado o cambio normal). */
+  @CualquierSesion()
   @AllowPendingPassword()
-  @Throttle({ default: { limit: 5, ttl: THROTTLE_TTL_MS } })
+  @Throttle({
+    default: { limit: env.THROTTLE_CAMBIAR_PASSWORD_LIMIT, ttl: THROTTLE_TTL_MS },
+  })
   @Post('cambiar-password')
   @HttpCode(200)
   async cambiarPassword(
@@ -154,7 +145,7 @@ export class AuthController {
   private setCookieSesion(res: Response, token: string, expira: Date): void {
     res.cookie(SESION_COOKIE, token, {
       httpOnly: true,
-      secure: env.NODE_ENV === 'production' || env.COOKIE_SAMESITE === 'none',
+      secure: SESION_COOKIE_ES_SEGURA,
       sameSite: env.COOKIE_SAMESITE,
       path: '/',
       expires: expira,
@@ -162,11 +153,11 @@ export class AuthController {
   }
 }
 
-/** Metadatos de la request para auditoría (IP y user-agent). */
-function metaDeRequest(req: AuthenticatedRequest): RequestMeta {
-  const userAgent = req.headers['user-agent'];
-  return {
-    ...(req.ip !== undefined && req.ip !== '' ? { ip: req.ip } : {}),
-    ...(typeof userAgent === 'string' && userAgent !== '' ? { userAgent } : {}),
-  };
+/**
+ * Metadatos de la request para auditoría/sesiones.
+ * R6: no se leen IP ni user-agent; el resto de campos del audit ya identifica
+ * el incidente. El objeto vacío mantiene las firmas sin recolectar PII.
+ */
+function metaDeRequest(_req: AuthenticatedRequest): RequestMeta {
+  return {};
 }

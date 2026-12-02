@@ -113,7 +113,7 @@ export class UsuariosController {
     return { success: true, data };
   }
 
-  /** Nueva contraseña temporal + revocación de sesiones del usuario. */
+  /** Enlace mágico de un solo uso + revocación de sesiones del usuario. */
   @Post(':id/reset-password')
   @HttpCode(200)
   @RequirePermission('usuarios.editar')

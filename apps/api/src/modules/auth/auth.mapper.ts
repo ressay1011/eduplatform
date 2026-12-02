@@ -12,6 +12,7 @@ import type { ColegioAuthRow, UsuarioAuthRow } from './auth.repository';
 export interface UsuarioSesionFuente {
   readonly id: string;
   readonly usuario: string;
+  readonly emailContacto: string | null;
   readonly nombres: string | null;
   readonly apellidos: string | null;
   readonly esAdmin: boolean;
@@ -33,6 +34,7 @@ export function toUsuarioSesion(usuario: UsuarioSesionFuente): UsuarioSesion {
   return {
     id: usuario.id,
     usuario: usuario.usuario,
+    emailContacto: usuario.emailContacto ?? null,
     nombres: usuario.nombres ?? '',
     apellidos: usuario.apellidos ?? '',
     esAdmin: usuario.esAdmin,
@@ -52,16 +54,22 @@ export function toColegioSesion(colegio: ColegioSesionFuente): ColegioSesion {
   };
 }
 
-export function toLoginResponse(usuario: UsuarioAuthRow, colegio: ColegioAuthRow): LoginResponse {
+export function toLoginResponse(
+  usuario: UsuarioAuthRow,
+  colegio: ColegioAuthRow,
+  csrfToken: string,
+): LoginResponse {
   return {
+    tipo: 'colegio',
     usuario: toUsuarioSesion(usuario),
     colegio: toColegioSesion(colegio),
+    csrfToken,
   };
 }
 
-/** Normaliza el rol crudo de BD al enum del contrato (default conservador). */
-export function normalizarRolPlataforma(rol: string): RolPlataforma {
-  return rol === RolPlataforma.SUPER_ADMIN ? RolPlataforma.SUPER_ADMIN : RolPlataforma.SOPORTE;
+/** Normaliza el rol crudo de BD; `null` si no es un rol de plataforma válido. */
+export function normalizarRolPlataforma(rol: string): RolPlataforma | null {
+  return rol === RolPlataforma.SUPER_ADMIN ? RolPlataforma.SUPER_ADMIN : null;
 }
 
 export function toMeResponse(auth: AuthContext): MeResponse {
@@ -70,10 +78,14 @@ export function toMeResponse(auth: AuthContext): MeResponse {
       tipo: 'plataforma',
       plataformaUsuario: {
         id: auth.plataformaUsuario.id,
+        usuario: auth.plataformaUsuario.usuario,
         email: auth.plataformaUsuario.email,
         nombreCompleto: auth.plataformaUsuario.nombreCompleto,
-        rol: normalizarRolPlataforma(auth.plataformaUsuario.rol),
+        rol: auth.plataformaUsuario.rol,
+        debeCambiarPassword: auth.plataformaUsuario.debeCambiarPassword,
+        fotoUrl: auth.plataformaUsuario.fotoUrl,
       },
+      csrfToken: auth.csrfToken,
     };
   }
   return {
@@ -82,5 +94,6 @@ export function toMeResponse(auth: AuthContext): MeResponse {
     colegio: toColegioSesion(auth.colegio),
     permisos: [...auth.permisos],
     esAdmin: auth.esAdmin,
+    csrfToken: auth.csrfToken,
   };
 }

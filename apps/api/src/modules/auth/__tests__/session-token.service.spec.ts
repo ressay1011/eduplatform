@@ -25,4 +25,16 @@ describe('SessionTokenService', () => {
     expect(h1).not.toContain(token);
     expect(servicio.hash(`${token}x`)).not.toBe(h1);
   });
+
+  it('el token CSRF es estable por sesión, distinto entre sesiones y se compara', () => {
+    const a = servicio.generar();
+    const b = servicio.generar();
+    const csrfA = servicio.csrf(a);
+    expect(servicio.csrf(a)).toBe(csrfA);
+    expect(servicio.csrf(b)).not.toBe(csrfA);
+    expect(csrfA).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    expect(servicio.csrfValido(csrfA, csrfA)).toBe(true);
+    expect(servicio.csrfValido(csrfA, servicio.csrf(b))).toBe(false);
+    expect(servicio.csrfValido(csrfA, '')).toBe(false);
+  });
 });

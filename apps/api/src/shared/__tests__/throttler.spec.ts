@@ -48,5 +48,9 @@ describe('Rate limiting (throttler)', () => {
       success: false,
       error: { code: 'RATE_LIMITED' },
     });
+    // El texto interno del throttler ("ThrottlerException: Too Many Requests")
+    // no debe llegar al cliente.
+    expect(tercera.body.error.message).toMatch(/Demasiados intentos/);
+    expect(tercera.body.error.message).not.toMatch(/ThrottlerException/);
   });
 });
