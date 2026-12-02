@@ -61,6 +61,8 @@ const ARCHIVOS = [
   '0026_consecutivo_automatico.sql',
   // 0027: estado de anulación del certificado y coherencia con la fecha.
   '0027_certificados_anulacion.sql',
+  // 0028: `recordar` en sesiones y la vista `sesiones_auth` que lo expone.
+  '0028_sesiones_recordar.sql',
 ];
 
 try {
