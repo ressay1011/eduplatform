@@ -10,7 +10,7 @@
  */
 
 import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { colegios } from './colegios';
 import { usuarios } from './usuarios';
 import { plataformaUsuarios } from './plataforma-usuarios';
@@ -29,10 +29,20 @@ export const sesiones = pgTable(
     tokenHash: text('token_hash').notNull().unique(),
     expiraEn: timestamp('expira_en', { withTimezone: true, mode: 'date' }).notNull(),
     revocadaEn: timestamp('revocada_en', { withTimezone: true, mode: 'date' }),
+    /**
+     * «Mantener sesión»: la sesión no se cierra por inactividad; solo por su
+     * expiración absoluta (7 días), logout o revocación explícita.
+     */
+    recordar: boolean('recordar').notNull().default(false),
     /** Se actualiza (con throttle) en cada request validada — actividad reciente. */
     ultimaActividadEn: timestamp('ultima_actividad_en', { withTimezone: true, mode: 'date' })
       .notNull()
       .default(sql`now()`),
+    /**
+     * Columnas heredadas de cuando se guardaba IP/UA. R6: el código ya no las
+     * escribe; quedan nullable para no exigir migración y las filas nuevas van
+     * en NULL. No usarlas para decisiones ni para nuevas consultas.
+     */
     ipOrigen: text('ip_origen'),
     userAgent: text('user_agent'),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })

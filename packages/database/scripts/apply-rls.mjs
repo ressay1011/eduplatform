@@ -34,6 +34,33 @@ const ARCHIVOS = [
   // 0011 es DESTRUCTIVA: borra `colegios.subdominio`. Va la última y solo con el
   // código ya desplegado (etapas A–C); normaliza antes los identificadores.
   '0011_sin_subdominio.sql',
+  // 0015: un solo rol de plataforma + función de roles base para el alta por API.
+  '0015_plataforma_superadmin.sql',
+  // 0016: usuario de login del nivel plataforma (`usuario@eduplatform`).
+  '0016_plataforma_usuario.sql',
+  // 0017: baja física de un colegio y todos sus datos.
+  '0017_eliminar_colegio.sql',
+  // 0018: cola de purga de colegios con baja solicitada.
+  '0018_colegios_pendientes_eliminacion.sql',
+  // 0019: flag de cambio de contraseña del nivel plataforma.
+  '0019_plataforma_debe_cambiar_password.sql',
+  // 0020: coherencia estado/deleted_at (M-03) y check constraint.
+  '0020_colegios_eliminacion_coherente.sql',
+  // 0021: cola de solicitudes de recuperación (login público → panel admin).
+  '0021_solicitudes_recuperacion.sql',
+  // 0022: foto del SUPER_ADMIN en `plataforma_usuarios.foto_url`.
+  '0022_plataforma_foto_perfil.sql',
+  // 0023: se retira el estado PRUEBA; los colegios nacen ACTIVO.
+  '0023_sin_estado_prueba.sql',
+  // 0024: un solo admin activo, historial del actor y recuperación de admin.
+  '0024_reglas_admin.sql',
+  // 0025: correo de contacto y enlaces mágicos de recuperación.
+  '0025_recuperacion_enlaces.sql',
+  // 0026: folio automático `AAAA-000001` (único por colegio) y normalización
+  // de los consecutivos existentes. Idempotente: solo actúa si sigue nullable.
+  '0026_consecutivo_automatico.sql',
+  // 0027: estado de anulación del certificado y coherencia con la fecha.
+  '0027_certificados_anulacion.sql',
 ];
 
 try {

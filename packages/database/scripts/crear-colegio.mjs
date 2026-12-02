@@ -58,6 +58,10 @@ function argumento(nombre) {
 }
 
 const codigo = (process.argv[2] ?? '').trim();
+if (codigo.toLowerCase() === 'eduplatform') {
+  console.error('«eduplatform» es el código reservado del nivel plataforma.');
+  process.exit(1);
+}
 if (!CODIGO_RE.test(codigo)) {
   console.error(
     'Uso: pnpm db:colegio <codigo> [--nombre "..."] [--usuario "admin@<codigo>"]\n' +

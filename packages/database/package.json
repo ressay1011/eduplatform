@@ -20,6 +20,7 @@
     "db:audit": "node --env-file-if-exists=.env scripts/audit-seguridad.mjs",
     "test:coverage": "vitest run --coverage",
     "db:colegio": "node --env-file-if-exists=.env scripts/crear-colegio.mjs",
+    "db:superadmin": "node --env-file-if-exists=.env scripts/crear-superadmin.mjs",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {

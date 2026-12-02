@@ -8,8 +8,8 @@
  */
 
 import { sql } from 'drizzle-orm';
-import { boolean, index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { TipoCertificado } from '@eduplatform/types';
+import { boolean, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { EstadoCertificado, TipoCertificado } from '@eduplatform/types';
 import { colegios } from './colegios';
 import { usuarios } from './usuarios';
 import { estudiantes } from './estudiantes';
@@ -63,8 +63,22 @@ export const certificados = pgTable(
       onDelete: 'set null',
     }),
     codigoVerificacion: text('codigo_verificacion').notNull().unique(),
-    /** Folio/consecutivo llevado por el colegio (nullable). */
-    consecutivo: text('consecutivo'),
+    /**
+     * Folio automático `AAAA-000001` (año de emisión + secuencia de 6 dígitos),
+     * único por colegio. Lo asigna el API al emitir; el colegio no lo teclea.
+     */
+    consecutivo: text('consecutivo').notNull(),
+    /** Un certificado anulado no vuelve a estar vigente: se emite otro. */
+    estado: text('estado', {
+      enum: [EstadoCertificado.VIGENTE, EstadoCertificado.ANULADO],
+    })
+      .notNull()
+      .default(EstadoCertificado.VIGENTE),
+    anuladoEn: timestamp('anulado_en', { withTimezone: true, mode: 'date' }),
+    anuladoPorId: uuid('anulado_por_id').references(() => usuarios.id, {
+      onDelete: 'set null',
+    }),
+    motivoAnulacion: text('motivo_anulacion'),
     generadoPorId: uuid('generado_por_id')
       .notNull()
       .references(() => usuarios.id, { onDelete: 'restrict' }),
@@ -78,6 +92,7 @@ export const certificados = pgTable(
   (t) => [
     index('certificados_colegio_estudiante_idx').on(t.colegioId, t.estudianteId),
     index('certificados_colegio_fecha_idx').on(t.colegioId, t.fechaGeneracion),
+    uniqueIndex('certificados_colegio_consecutivo_unique').on(t.colegioId, t.consecutivo),
   ],
 );
 

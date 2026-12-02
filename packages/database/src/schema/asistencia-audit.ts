@@ -76,13 +76,14 @@ export const auditLog = pgTable(
         'PERMISSION_DENIED',
       ],
     }).notNull(),
+    /** Copia histórica del actor: no cambia si luego se renombra la cuenta. */
+    actorUsuario: text('actor_usuario'),
+    actorNombre: text('actor_nombre'),
     /** Entidad afectada, ej: 'usuarios', 'calificaciones', 'certificados'. */
     entidad: text('entidad').notNull(),
     entidadId: uuid('entidad_id'),
-    /** Contexto: IP, user-agent, diffs (antes/después), motivo. */
+    /** Contexto: diffs (antes/después) y motivo. R6: sin IP ni user-agent. */
     metadata: jsonb('metadata').$type<{
-      ip?: string;
-      userAgent?: string;
       cambios?: Record<string, { antes: unknown; despues: unknown }>;
       motivo?: string;
     }>(),

@@ -70,10 +70,10 @@ export const colegios = pgTable(
       .notNull()
       .default(Calendario.A),
     estado: text('estado', {
-      enum: [EstadoColegio.ACTIVO, EstadoColegio.SUSPENDIDO, EstadoColegio.PRUEBA],
+      enum: [EstadoColegio.ACTIVO, EstadoColegio.SUSPENDIDO, EstadoColegio.PENDIENTE_ELIMINACION],
     })
       .notNull()
-      .default(EstadoColegio.PRUEBA),
+      .default(EstadoColegio.ACTIVO),
     plan: text('plan', { enum: ['BASICO', 'COMPLETO'] })
       .notNull()
       .default('BASICO'),
