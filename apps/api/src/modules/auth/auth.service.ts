@@ -3,19 +3,19 @@
  * de contraseña). No conoce HTTP: recibe datos YA validados por el controller
  * y devuelve contratos de @eduplatform/types.
  */
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { TenantContext } from '@eduplatform/database';
 import {
   ErrorCodes,
   EstadoColegio,
   paletaDelColegio,
+  esCodigoPlataforma,
   sufijoDeUsuario,
   type CambioPassword,
   type ContextoColegioPublico,
   type LoginRequest,
   type LoginResponse,
   type MeResponse,
-  type PlataformaLoginRequest,
   type PlataformaLoginResponse,
 } from '@eduplatform/types';
 import { apiError } from '../../shared/api-error';
@@ -43,9 +43,9 @@ function contextoDe(auth: ColegioAuthContext): TenantContext {
 
 /** Normaliza el estado crudo de BD al enum del contrato. */
 function normalizarEstadoColegio(valor: string): EstadoColegio {
-  if (valor === EstadoColegio.ACTIVO) return EstadoColegio.ACTIVO;
   if (valor === EstadoColegio.SUSPENDIDO) return EstadoColegio.SUSPENDIDO;
-  return EstadoColegio.PRUEBA;
+  if (valor === EstadoColegio.PENDIENTE_ELIMINACION) return EstadoColegio.PENDIENTE_ELIMINACION;
+  return EstadoColegio.ACTIVO;
 }
 
 /** Resultado del login: contrato + token/expiración para la cookie httpOnly. */
@@ -55,9 +55,14 @@ interface ResultadoLogin<T> {
   expira: Date;
 }
 
+/** Limpieza de sesiones: cada 10 min, borra las vencidas/revocadas hace 7 días. */
+const INTERVALO_LIMPIEZA_SESIONES_MS = 10 * 60_000;
+const RETENCION_SESIONES_MS = 7 * 24 * 60 * 60_000;
+
 @Injectable()
-export class AuthService implements OnModuleInit {
+export class AuthService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AuthService.name);
+  private temporizadorSesiones: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private readonly repo: AuthRepository,
@@ -75,6 +80,32 @@ export class AuthService implements OnModuleInit {
    */
   onModuleInit(): void {
     void hashSenuelo();
+    this.temporizadorSesiones = setInterval(() => {
+      void this.limpiarSesionesAntiguas()
+        .then((borradas) => {
+          if (borradas > 0) {
+            this.logger.log(`Sesiones antiguas purgadas: ${borradas}`);
+          }
+        })
+        .catch((err: unknown) => {
+          this.logger.error(
+            `No se pudieron limpiar las sesiones antiguas: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        });
+    }, INTERVALO_LIMPIEZA_SESIONES_MS);
+    this.temporizadorSesiones.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    if (this.temporizadorSesiones !== null) clearInterval(this.temporizadorSesiones);
+    this.temporizadorSesiones = null;
+  }
+
+  /** Purga sesiones que ya no pueden validar; la usa el temporizador y los tests. */
+  async limpiarSesionesAntiguas(): Promise<number> {
+    return this.repo.limpiarSesionesAntiguas(new Date(Date.now() - RETENCION_SESIONES_MS));
   }
 
   /** Branding público del colegio para la pantalla de login (sin sesión). */
@@ -126,81 +157,99 @@ export class AuthService implements OnModuleInit {
    * Login de usuario de colegio. El tenant se resuelve por el código que lleva
    * el identificador (`admin@juanaArias`); el host no participa.
    */
-  async login(dto: LoginRequest, meta: RequestMeta): Promise<ResultadoLogin<LoginResponse>> {
-    // Bloqueo por identificador (correo): aplica exista o NO la cuenta, para
-    // que un ataque de diccionario contra correos inventados también se frene.
-    if (this.attempts.estaBloqueado(dto.usuario)) {
-      throw apiError(
-        ErrorCodes.ACCOUNT_LOCKED,
-        423,
-        'Cuenta bloqueada temporalmente por intentos fallidos. Intenta de nuevo más tarde.',
-      );
+  async login(
+    dto: LoginRequest,
+    meta: RequestMeta,
+  ): Promise<ResultadoLogin<LoginResponse | PlataformaLoginResponse>> {
+    const codigo = sufijoDeUsuario(dto.usuario);
+    // El código reservado `eduplatform` entra por el mismo formulario y crea
+    // una sesión de plataforma, no de colegio.
+    if (codigo !== null && esCodigoPlataforma(codigo)) {
+      return this.loginPlataformaPorUsuario(dto, meta);
     }
 
-    // El colegio sale del CÓDIGO que lleva el identificador (`admin@juanaArias`
-    // → `juanaArias`). `dto.codigo` es la pista del enlace (`?codigo=`) y solo se
-    // usa cuando el identificador no trae sufijo.
-    const codigo = sufijoDeUsuario(dto.usuario) ?? dto.codigo ?? null;
+    // El bloqueo por identificador se evalúa DESPUÉS de verificar la contraseña:
+    // así el dueño de la cuenta puede entrar con su contraseña correcta aunque
+    // un tercero haya agotado los intentos (B-02). Los intentos incorrectos
+    // siguen limitados por el throttle por IP y por el contador de la BD.
+
+    // El colegio sale **solo** del código que lleva el identificador
+    // (`admin@juanaArias` → `juanaArias`). No hay pista `codigo` en el body:
+    // R5 eliminó esa compatibilidad. `codigo` se resolvió arriba.
     const colegioPublico = codigo === null ? null : await this.repo.findColegioPublico(codigo);
     if (colegioPublico === null) {
-      // Mensaje genérico: no se revela si el colegio o la cuenta existen.
-      this.attempts.registrarFallo(dto.usuario);
-      throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'Usuario o contraseña incorrectos');
+      // Mismo coste que un colegio existente: sin este bcrypt señuelo, el
+      // timing distinguía un código inexistente (R4 del modelo de amenazas).
+      await this.passwords.verify(dto.password, await hashSenuelo());
+      return this.rechazarLogin(dto, meta, {
+        motivo: 'colegio inexistente',
+        entidad: 'auth',
+        auditar: false,
+      });
     }
-    if (colegioPublico.estado === EstadoColegio.SUSPENDIDO) {
+    if (
+      colegioPublico.estado === EstadoColegio.SUSPENDIDO ||
+      colegioPublico.estado === EstadoColegio.PENDIENTE_ELIMINACION
+    ) {
       throw apiError(
         ErrorCodes.TENANT_INACTIVE,
         403,
-        'El colegio está suspendido. Contacta a soporte.',
+        colegioPublico.estado === EstadoColegio.PENDIENTE_ELIMINACION
+          ? 'El colegio está en proceso de eliminación. Contacta a soporte.'
+          : 'El colegio está suspendido. Contacta a soporte.',
+        { estado: colegioPublico.estado },
       );
     }
 
     const ctx: TenantContext = { colegioId: colegioPublico.id, isPlatformAdmin: false };
-    const usuario = await this.repo.findUsuarioPorUsuario(ctx, dto.usuario);
-    if (usuario === null) {
+    const datos = await this.repo.findUsuarioYColegio(ctx, dto.usuario);
+    if (datos === null) {
       // Comparación contra un hash señuelo: mismo coste que una cuenta real.
       await this.passwords.verify(dto.password, await hashSenuelo());
-      await this.audit.registrar({
-        accion: 'LOGIN_FAILED',
+      return this.rechazarLogin(dto, meta, {
+        motivo: 'usuario inexistente',
         entidad: 'auth',
         colegioId: ctx.colegioId,
-        metadata: { ...meta, motivo: 'usuario inexistente' },
+        auditar: true,
       });
-      this.attempts.registrarFallo(dto.usuario);
-      throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'Usuario o contraseña incorrectos');
     }
+    const { usuario, colegio } = datos;
     if (!usuario.activo) {
       // Misma respuesta que una clave errada: no revela que la cuenta existe.
       await this.passwords.verify(dto.password, await hashSenuelo());
-      await this.audit.registrar({
-        accion: 'LOGIN_FAILED',
+      return this.rechazarLogin(dto, meta, {
+        motivo: 'usuario desactivado',
         entidad: 'auth',
         colegioId: ctx.colegioId,
         usuarioId: usuario.id,
-        metadata: { ...meta, motivo: 'usuario desactivado' },
+        auditar: true,
       });
-      this.attempts.registrarFallo(dto.usuario);
-      throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'Usuario o contraseña incorrectos');
     }
-    if (usuario.bloqueadoHasta !== null && usuario.bloqueadoHasta.getTime() > Date.now()) {
-      // Se compara contra el señuelo igual que en los otros caminos: responder
-      // sin bcrypt hacía esta rama ~300 veces más rápida y por timing se podía
-      // deducir que la cuenta existe y está bloqueada.
-      await this.passwords.verify(dto.password, await hashSenuelo());
-      await this.audit.registrar({
-        accion: 'LOGIN_FAILED',
-        entidad: 'auth',
-        colegioId: ctx.colegioId,
-        usuarioId: usuario.id,
-        metadata: { ...meta, motivo: 'cuenta bloqueada en BD' },
-      });
-      this.attempts.registrarFallo(dto.usuario);
-      throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'Usuario o contraseña incorrectos');
-    }
-
     const passwordOk = await this.passwords.verify(dto.password, usuario.passwordHash);
     if (!passwordOk) {
       const ahora = Date.now();
+      // B-02: una contraseña incorrecta de una cuenta bloqueada se rechaza con
+      // 423, pero una correcta ya pasó esta rama y puede iniciar sesión: el
+      // bloqueo no puede dejar fuera al dueño de la cuenta. El throttle por IP
+      // y el contador de la BD siguen frenando los intentos equivocados.
+      const bloqueadoEnMemoria = this.attempts.estaBloqueado(dto.usuario);
+      const bloqueadoEnBd =
+        usuario.bloqueadoHasta !== null && usuario.bloqueadoHasta.getTime() > ahora;
+      if (bloqueadoEnMemoria || bloqueadoEnBd) {
+        await this.audit.registrar({
+          accion: 'LOGIN_FAILED',
+          entidad: 'auth',
+          colegioId: ctx.colegioId,
+          usuarioId: usuario.id,
+          metadata: { ...meta, motivo: 'cuenta bloqueada' },
+        });
+        throw apiError(
+          ErrorCodes.ACCOUNT_LOCKED,
+          423,
+          'Cuenta bloqueada temporalmente por intentos fallidos. Intenta de nuevo más tarde.',
+        );
+      }
+
       // Si el bloqueo anterior ya venció, la cuenta arranca de cero. Sin esto,
       // `intentosFallidos` se quedaba en 5 para siempre y UN solo fallo por
       // ventana volvía a bloquear: quien conociera el correo podía mantener la
@@ -222,11 +271,6 @@ export class AuthService implements OnModuleInit {
       throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'Usuario o contraseña incorrectos');
     }
 
-    const colegio = await this.repo.findColegioPorId(ctx);
-    if (colegio === null) {
-      throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'Usuario o contraseña incorrectos');
-    }
-
     await this.repo.registrarLoginExitoso(ctx, usuario.id);
     this.attempts.limpiar(dto.usuario);
     const token = this.tokens.generar();
@@ -235,6 +279,7 @@ export class AuthService implements OnModuleInit {
       usuarioId: usuario.id,
       tokenHash: this.tokens.hash(token),
       expiraEn: expira,
+      recordar: dto.rememberMe === true,
       ...meta,
     });
     await this.audit.registrar({
@@ -245,54 +290,106 @@ export class AuthService implements OnModuleInit {
       metadata: meta,
     });
     this.logger.log(`Login correcto: usuario ${usuario.id} (colegio ${ctx.colegioId})`);
-    return { respuesta: toLoginResponse(usuario, colegio), token, expira };
+    return {
+      respuesta: toLoginResponse(usuario, colegio, this.tokens.csrf(token)),
+      token,
+      expira,
+    };
   }
 
-  /** Login del nivel plataforma (equipo SaaS, sin colegio). */
-  async loginPlataforma(
-    dto: PlataformaLoginRequest,
+  /**
+   * Cierre común de un login fallido: bloqueo en memoria, auditoría opcional,
+   * contador y 401 genérico. Las ramas que ya pagaron bcrypt señuelo delegan
+   * aquí para que no se desincronicen.
+   */
+  private async rechazarLogin(
+    dto: LoginRequest,
     meta: RequestMeta,
-  ): Promise<ResultadoLogin<PlataformaLoginResponse>> {
-    // Mismo bloqueo por identificador que el login de colegio (anti-diccionario).
-    if (this.attempts.estaBloqueado(dto.email)) {
+    opciones: {
+      motivo: string;
+      entidad: 'auth' | 'auth.plataforma';
+      colegioId?: string;
+      usuarioId?: string;
+      entidadId?: string;
+      auditar: boolean;
+    },
+  ): Promise<never> {
+    if (this.attempts.estaBloqueado(dto.usuario)) {
       throw apiError(
         ErrorCodes.ACCOUNT_LOCKED,
         423,
         'Cuenta bloqueada temporalmente por intentos fallidos. Intenta de nuevo más tarde.',
       );
     }
+    if (opciones.auditar) {
+      await this.audit.registrar({
+        accion: 'LOGIN_FAILED',
+        entidad: opciones.entidad,
+        ...(opciones.entidadId !== undefined ? { entidadId: opciones.entidadId } : {}),
+        ...(opciones.colegioId !== undefined ? { colegioId: opciones.colegioId } : {}),
+        ...(opciones.usuarioId !== undefined ? { usuarioId: opciones.usuarioId } : {}),
+        metadata: { ...meta, motivo: opciones.motivo },
+      });
+    }
+    this.attempts.registrarFallo(dto.usuario);
+    throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'Usuario o contraseña incorrectos');
+  }
 
+  /**
+   * Login del nivel plataforma por el MISMO formulario: `usuario@eduplatform`.
+   * Mismo anti-enumeración y bloqueo que el login de colegio; crea una sesión
+   * de plataforma (sin colegio) y devuelve `tipo: 'plataforma'`.
+   */
+  async loginPlataformaPorUsuario(
+    dto: LoginRequest,
+    meta: RequestMeta,
+  ): Promise<ResultadoLogin<PlataformaLoginResponse>> {
+    const posicion = dto.usuario.lastIndexOf('@');
+    if (posicion <= 0) {
+      throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'Usuario o contraseña incorrectos');
+    }
+    const usuario = dto.usuario.slice(0, posicion).trim().toLowerCase();
     const ctx = platformTenantContext();
-    const usuario = await this.repo.findPlataformaUsuarioPorEmail(ctx, dto.email);
-    if (usuario === null || !usuario.activo) {
-      // Mismo coste y mismo mensaje que una clave errada (anti-enumeración).
+    const plataformaUsuario = await this.repo.findPlataformaUsuarioPorUsuario(ctx, usuario);
+
+    if (plataformaUsuario === null || !plataformaUsuario.activo) {
       await this.passwords.verify(dto.password, await hashSenuelo());
-      await this.audit.registrar({
-        accion: 'LOGIN_FAILED',
+      // B-02: el bloqueo por identificador no debe impedir que el dueño entre
+      // con su contraseña; aquí no hay hash real contra el que comparar, así
+      // que un identificador inexistente sigue devolviendo 423 al insistir.
+      return this.rechazarLogin(dto, meta, {
+        motivo: 'usuario de plataforma inexistente o inactivo',
         entidad: 'auth.plataforma',
-        metadata: { ...meta, motivo: 'usuario de plataforma inexistente o inactivo' },
+        auditar: true,
       });
-      this.attempts.registrarFallo(dto.email);
-      throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'Usuario o contraseña incorrectos');
     }
 
-    const passwordOk = await this.passwords.verify(dto.password, usuario.passwordHash);
+    const passwordOk = await this.passwords.verify(dto.password, plataformaUsuario.passwordHash);
     if (!passwordOk) {
-      await this.audit.registrar({
-        accion: 'LOGIN_FAILED',
+      return this.rechazarLogin(dto, meta, {
+        motivo: 'contraseña incorrecta',
         entidad: 'auth.plataforma',
-        entidadId: usuario.id,
-        metadata: { ...meta, motivo: 'contraseña incorrecta' },
+        entidadId: plataformaUsuario.id,
+        auditar: true,
       });
-      this.attempts.registrarFallo(dto.email);
-      throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'Usuario o contraseña incorrectos');
     }
 
-    this.attempts.limpiar(dto.email);
+    this.attempts.limpiar(dto.usuario);
+    const rol = normalizarRolPlataforma(plataformaUsuario.rol);
+    if (rol === null) {
+      throw apiError(
+        ErrorCodes.FORBIDDEN,
+        403,
+        'Esta cuenta no tiene un rol de plataforma válido. Contacta a soporte.',
+      );
+    }
     const token = this.tokens.generar();
+    // La plataforma no admite «recordarme»: da acceso a todos los colegios y
+    // no debe quedar una cookie persistente. Se ignora el flag del cliente y la
+    // sesión siempre usa el TTL normal.
     const expira = new Date(Date.now() + SESION_TTL_MS);
     await this.repo.crearSesionPlataforma(ctx, {
-      plataformaUsuarioId: usuario.id,
+      plataformaUsuarioId: plataformaUsuario.id,
       tokenHash: this.tokens.hash(token),
       expiraEn: expira,
       ...meta,
@@ -300,17 +397,22 @@ export class AuthService implements OnModuleInit {
     await this.audit.registrar({
       accion: 'LOGIN',
       entidad: 'auth.plataforma',
-      entidadId: usuario.id,
+      entidadId: plataformaUsuario.id,
       metadata: meta,
     });
     return {
       respuesta: {
+        tipo: 'plataforma',
         plataformaUsuario: {
-          id: usuario.id,
-          email: usuario.email,
-          nombreCompleto: usuario.nombreCompleto,
-          rol: normalizarRolPlataforma(usuario.rol),
+          id: plataformaUsuario.id,
+          usuario: plataformaUsuario.usuario,
+          email: plataformaUsuario.email,
+          nombreCompleto: plataformaUsuario.nombreCompleto,
+          rol,
+          debeCambiarPassword: plataformaUsuario.debeCambiarPassword,
+          fotoUrl: plataformaUsuario.fotoUrl,
         },
+        csrfToken: this.tokens.csrf(token),
       },
       token,
       expira,
@@ -345,27 +447,61 @@ export class AuthService implements OnModuleInit {
   }
 
   /**
-   * Cambio de contraseña. La contraseña actual es OBLIGATORIA salvo en el
-   * primer login forzado (debeCambiarPassword = true). Revoca las demás
-   * sesiones activas por seguridad.
+   * Cambio de contraseña. La actual es OBLIGATORIA en el flujo normal, pero no
+   * en el primer login forzado (`debeCambiarPassword = true`): la temporal se
+   * acaba de usar para entrar y volver a pedirla sería redundante. En ambos
+   * casos se revocan las demás sesiones activas por seguridad.
    */
   async cambiarPassword(auth: AuthContext, dto: CambioPassword): Promise<void> {
-    if (auth.tipo !== 'colegio') {
-      throw apiError(
-        ErrorCodes.FORBIDDEN,
-        403,
-        'El cambio de contraseña no está disponible para usuarios de plataforma',
-      );
-    }
-    const ctx = contextoDe(auth);
-    if (dto.passwordActual === undefined && !auth.usuario.debeCambiarPassword) {
-      throw apiError(ErrorCodes.VALIDATION_ERROR, 400, 'Debes indicar tu contraseña actual');
-    }
-    if (dto.passwordActual !== undefined) {
-      const usuario = await this.repo.findUsuarioPorId(ctx, auth.usuario.id);
-      if (usuario === null) {
+    if (auth.tipo === 'plataforma') {
+      const plataforma = auth.plataformaUsuario;
+      const ctx = platformTenantContext();
+      const fila = await this.repo.findPlataformaUsuarioPorId(ctx, plataforma.id);
+      if (fila === null) {
         throw apiError(ErrorCodes.UNAUTHORIZED, 401, 'Sesión inválida');
       }
+      // La bandera de la BD es la fuente de verdad: una sesión vieja no puede
+      // saltarse la comprobación después de que el flag ya se limpió.
+      if (!fila.debeCambiarPassword && dto.passwordActual === undefined) {
+        throw apiError(
+          ErrorCodes.VALIDATION_ERROR,
+          400,
+          'Escribe tu contraseña actual para cambiarla',
+        );
+      }
+      if (dto.passwordActual !== undefined) {
+        const actualOk = await this.passwords.verify(dto.passwordActual, fila.passwordHash);
+        if (!actualOk) {
+          throw apiError(
+            ErrorCodes.INVALID_CREDENTIALS,
+            401,
+            'La contraseña actual no es correcta',
+          );
+        }
+      }
+      const passwordHash = await this.passwords.hash(dto.passwordNueva);
+      await this.repo.actualizarPasswordPlataforma(ctx, plataforma.id, passwordHash, auth.sesionId);
+      await this.audit.registrar({
+        accion: 'UPDATE',
+        entidad: 'plataforma_usuarios',
+        entidadId: plataforma.id,
+        metadata: { motivo: 'cambio de contraseña' },
+      });
+      return;
+    }
+    const ctx = contextoDe(auth);
+    const usuario = await this.repo.findUsuarioPorId(ctx, auth.usuario.id);
+    if (usuario === null) {
+      throw apiError(ErrorCodes.UNAUTHORIZED, 401, 'Sesión inválida');
+    }
+    if (!usuario.debeCambiarPassword && dto.passwordActual === undefined) {
+      throw apiError(
+        ErrorCodes.VALIDATION_ERROR,
+        400,
+        'Escribe tu contraseña actual para cambiarla',
+      );
+    }
+    if (dto.passwordActual !== undefined) {
       const actualOk = await this.passwords.verify(dto.passwordActual, usuario.passwordHash);
       if (!actualOk) {
         throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'La contraseña actual no es correcta');
@@ -373,8 +509,7 @@ export class AuthService implements OnModuleInit {
     }
 
     const passwordHash = await this.passwords.hash(dto.passwordNueva);
-    await this.repo.actualizarPassword(ctx, auth.usuario.id, passwordHash);
-    await this.repo.revocarSesionesDeUsuario(ctx, auth.usuario.id, auth.sesionId);
+    await this.repo.actualizarPassword(ctx, auth.usuario.id, passwordHash, auth.sesionId);
     await this.audit.registrar({
       accion: 'UPDATE',
       entidad: 'usuarios',

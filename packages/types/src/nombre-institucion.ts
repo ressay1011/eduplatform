@@ -234,6 +234,7 @@ const TILDES: Readonly<Record<string, string>> = {
   pacifico: 'Pacífico',
   america: 'América',
   espana: 'España',
+  rio: 'Río',
 };
 
 /** Quita tildes y diéresis para comparar. */
@@ -334,4 +335,91 @@ export function nombreSaneado(nombre: string): string {
   if (titulo === '') return siglas;
   if (siglas === '') return titulo;
   return `${siglas} ${titulo}`;
+}
+
+/**
+ * Prefijos con que el MEN nombra el tipo de sede. No son parte del nombre:
+ * «EUM SAN JOSE» es la sede «San José» y «CENT EDUC JUANA ARIAS DE BENAVIDES»
+ * es «Juana Arias de Benavides».
+ */
+const PREFIJOS_SEDE = new Set([
+  'EUM',
+  'ERM',
+  'ESC',
+  'CENT',
+  'CENTRO',
+  'EDUCATIVA',
+  'EDUCATIVO',
+  'ESCUELA',
+  'RURAL',
+  'URBANA',
+  'URBANO',
+  'MIXTA',
+  'MIXTO',
+  'SEDE',
+  'ANEXA',
+  'ANEXO',
+  'INSTITUCION',
+  'INSTITUTO',
+  'COLEGIO',
+  'JARDIN',
+  'LICEO',
+]);
+
+/**
+ * Nombre de SEDE saneado a partir del que publica el MEN.
+ *
+ * «EUM SAN JOSE» → «San José»; «CENT EDUC JUANA ARIAS DE BENAVIDES» →
+ * «Juana Arias de Benavides». Se consumen los prefijos de tipo de sede y se
+ * aplica la misma regla de Título, conectores y tildes que al nombre del
+ * colegio. Es una sugerencia: el admin la edita en el paso de sedes.
+ */
+/** Palabras que solo indican «cuál» sede es, no cómo se llama. */
+const SUFIJOS_SEDE = new Set(['PRINCIPAL', 'UNICA', 'ANEXA', 'ANEXO', 'SEDE']);
+
+/**
+ * Preposiciones que quedan colgando al quitar el tipo de sede («CENTRO
+ * EDUCATIVO **DE** …»). Los artículos NO se tocan: «Los Pozos» y «La Floresta»
+ * empiezan así y son parte del nombre.
+ */
+const INICIOS_HUERFANOS = new Set(['DE', 'DEL']);
+
+/**
+ * Quita un segmento final que solo dice qué sede es: «… - SEDE PRINCIPAL»,
+ * «… - SEDE 2». Sin esto el nombre queda «… - Sede Principal», que no es el
+ * nombre del establecimiento.
+ */
+function sinSufijoDeSede(nombre: string): string {
+  // Los espacios se normalizan antes de partir: `\s+[-–]\s+` es cuadrático en
+  // una cadena con muchos espacios (CodeQL js/polynomial-redos) y así el
+  // patrón queda sin cuantificadores.
+  const partes = nombre.replace(/\s+/g, ' ').split(/ [-–] /);
+  if (partes.length < 2) return nombre;
+  const ultima = partes[partes.length - 1] ?? '';
+  const tokens = tokenizar(ultima);
+  const soloTipo = tokens.every((t) => SUFIJOS_SEDE.has(t.clave) || /^\d{1,2}$/.test(t.clave));
+  return soloTipo ? partes.slice(0, -1).join(' - ') : nombre;
+}
+
+export function nombreSedeMen(nombre: string): string {
+  const sinSufijo = sinSufijoDeSede(nombre.replace(/\s+/g, ' ').trim());
+  const tokens = tokenizar(sinSufijo);
+  const original = nombre.replace(/\s+/g, ' ').trim();
+
+  let i = 0;
+  while (i < tokens.length - 1 && PREFIJOS_SEDE.has(tokens[i]?.clave ?? '')) i += 1;
+  // «CENTRO EDUCATIVO DE …» deja un «DE» suelto al quitar el tipo.
+  while (i < tokens.length - 1 && INICIOS_HUERFANOS.has(tokens[i]?.clave ?? '')) i += 1;
+  const resto = tokens.slice(i);
+
+  const titulo = resto
+    .map((token, indice) => enTitulo(token.texto, resto[indice - 1]?.texto.toLowerCase() ?? ''))
+    .join(' ')
+    .trim();
+
+  // Un nombre que era solo el tipo de sede («ESCUELA RURAL»): se deja entero.
+  if (titulo === '' || (resto.length === 1 && PREFIJOS_SEDE.has(resto[0]?.clave ?? ''))) {
+    return capitalizar(original.toLowerCase());
+  }
+  return titulo;
 }

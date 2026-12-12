@@ -20,7 +20,7 @@ export const CodigoDaneSchema = z
   .regex(/^\d{12}$/, 'El código DANE tiene 12 dígitos');
 
 /** Período académico tal como llega del wizard (fechas ISO sin hora). */
-export const PeriodoOnboardingSchema = z.object({
+const PeriodoOnboardingSchema = z.object({
   numero: z.number().int().min(1).max(4),
   nombre: z.string().trim().min(3).max(40),
   fechaInicio: FECHA_ISO,
@@ -45,11 +45,14 @@ export const ColegioOnboardingSchema = z
      * y el admin puede corregirlo, pero no puede quedar vacío: es la identidad
      * que se imprime, y el nombre corto se repite entre sedes y colegios.
      */
-    nombreOficial: z
-      .string()
-      .trim()
-      .min(3, 'Escribe el nombre oficial: es el que va en certificados y actas')
-      .max(200),
+    /**
+     * Nombre completo del MEN. No se pide en el formulario: lo trae la búsqueda
+     * del código DANE (`rector` y compañía) y se guarda tal cual llega. Opcional
+     * porque un colegio que se crea a mano sin DANE no lo tiene.
+     */
+    nombreOficial: z.string().trim().max(200).optional(),
+    /** Rector que reporta el MEN; también llega de la búsqueda, no del form. */
+    rector: z.string().trim().max(200).optional(),
     /**
      * NIT del colegio (opcional). La forma se valida aquí y no solo en el wizard:
      * un POST directo con «abc» responde 400. El dígito de verificación NO se
@@ -175,6 +178,27 @@ export const EstructuraOnboardingSchema = z.object({
 export type EstructuraOnboardingRequest = z.input<typeof EstructuraOnboardingSchema>;
 
 /**
+ * Sede que publica el MEN para el establecimiento (dataset de matrícula por
+ * sede y jornada). Es una SUGERENCIA para el paso de sedes: el admin decide
+ * cuáles crear y edita después nombre, dirección y municipio.
+ */
+export interface SedeMen {
+  /** Código DANE de la sede; el del colegio cuando es la principal. */
+  codigoDaneSede: string;
+  /** Nombre saneado («EUM SAN JOSE» → «San José»). */
+  nombre: string;
+  jornadas: Jornada[];
+  /** «Urbana» / «Rural», tal como lo publica el MEN. */
+  zona: string | null;
+  /** Ubicación de la sede según el MEN (puede diferir de la del colegio). */
+  departamento: string | null;
+  municipio: string | null;
+  matricula: number;
+  /** Su código coincide con el del colegio: es la sede principal. */
+  esPrincipal: boolean;
+}
+
+/**
  * Datos del establecimiento que devuelve la consulta por código DANE
  * (datos abiertos del MEN). Son una SUGERENCIA para el paso 1: el admin revisa
  * y corrige antes de guardar. `anio` es el año del dato, no el año lectivo.
@@ -202,6 +226,11 @@ export interface ColegioDane {
    * el dataset no lo tiene: son una sugerencia para el paso 2, no un requisito.
    */
   jornadas: Jornada[];
+  /**
+   * Sedes que publica el MEN con sus jornadas, zona y matrícula. Llega vacía
+   * cuando el dataset no responde: el paso de sedes sigue funcionando a mano.
+   */
+  sedesMen: SedeMen[];
 }
 
 /** Sede tal como la devuelve la API. */
@@ -216,18 +245,20 @@ export interface SedeOnboarding {
   jornadas: Jornada[];
 }
 
-export interface PeriodoOnboarding {
+interface PeriodoOnboarding {
   numero: number;
   nombre: string;
   fechaInicio: string;
   fechaFin: string;
 }
 
-export interface ColegioOnboarding {
+interface ColegioOnboarding {
   id: string;
   nombre: string;
   /** Nombre completo del MEN para certificados y actas (NULL en colegios viejos). */
   nombreOficial: string | null;
+  /** Rector que reporta el MEN (NULL si el colegio se creó a mano). */
+  rector: string | null;
   nit: string | null;
   codigoDane: string;
   municipio: string;
@@ -240,7 +271,7 @@ export interface ColegioOnboarding {
   jornadasMen: Jornada[];
 }
 
-export interface AnioLectivoOnboarding {
+interface AnioLectivoOnboarding {
   id: string;
   anio: number;
   fechaInicio: string;
@@ -248,7 +279,7 @@ export interface AnioLectivoOnboarding {
 }
 
 /** Ítem del checklist «Completa tu colegio» (dashboard y paso 6). */
-export interface ChecklistOnboardingItem {
+interface ChecklistOnboardingItem {
   clave: string;
   titulo: string;
   detalle: string;

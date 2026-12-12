@@ -9,11 +9,12 @@ import type { TenantContext } from '@eduplatform/database';
 import { platformTenantContext } from '../../shared/platform-context';
 import { ACTIVIDAD_THROTTLE_MS, SESION_INACTIVIDAD_MS } from './auth.constants';
 import { AuthRepository, type SesionAuthRow } from './auth.repository';
+import { normalizarRolPlataforma } from './auth.mapper';
 import { SessionTokenService } from './session-token.service';
 import type { AuthContext, ColegioAuthContext, PlataformaAuthContext } from './auth.types';
 
 /** Estados del colegio que impiden usar sesiones activas. */
-const COLEGIO_SUSPENDIDO = 'SUSPENDIDO';
+const ESTADOS_SIN_ACCESO = new Set(['SUSPENDIDO', 'PENDIENTE_ELIMINACION']);
 
 @Injectable()
 export class AuthContextService {
@@ -30,17 +31,22 @@ export class AuthContextService {
     if (sesion.expiraEn.getTime() <= Date.now()) return null;
 
     // Inactividad: se cierra la sesión y se revoca en BD, para que no quede
-    // viva hasta su expiración absoluta (12 h o 30 días).
-    if (Date.now() - sesion.ultimaActividadEn.getTime() > SESION_INACTIVIDAD_MS) {
+    // viva hasta su expiración absoluta. «Mantener sesión» es una decisión
+    // explícita: esas sesiones solo mueren por su TTL de 7 días, logout o
+    // revocación (p. ej. cambio de contraseña).
+    if (
+      !sesion.recordar &&
+      Date.now() - sesion.ultimaActividadEn.getTime() > SESION_INACTIVIDAD_MS
+    ) {
       await this.revocarPorInactividad(sesion);
       return null;
     }
 
     if (sesion.usuarioId !== null && sesion.colegioId !== null) {
-      return this.resolverColegio(sesion, sesion.usuarioId, sesion.colegioId);
+      return this.resolverColegio(sesion, sesion.usuarioId, sesion.colegioId, token);
     }
     if (sesion.plataformaUsuarioId !== null) {
-      return this.resolverPlataforma(sesion, sesion.plataformaUsuarioId);
+      return this.resolverPlataforma(sesion, sesion.plataformaUsuarioId, token);
     }
     return null;
   }
@@ -64,6 +70,7 @@ export class AuthContextService {
     sesion: SesionAuthRow,
     usuarioId: string,
     colegioId: string,
+    token: string,
   ): Promise<ColegioAuthContext | null> {
     const ctx: TenantContext = { colegioId, isPlatformAdmin: false, userId: usuarioId };
 
@@ -74,7 +81,7 @@ export class AuthContextService {
       permisos: asignados,
     } = await this.repo.findContextoDeSesion(ctx, usuarioId);
     if (usuario === null || !usuario.activo) return null;
-    if (colegio === null || colegio.estado === COLEGIO_SUSPENDIDO) return null;
+    if (colegio === null || ESTADOS_SIN_ACCESO.has(colegio.estado)) return null;
 
     const permisos = usuario.esAdmin ? [] : asignados;
 
@@ -87,10 +94,12 @@ export class AuthContextService {
       tipo: 'colegio',
       sesionId: sesion.id,
       expiraEn: sesion.expiraEn,
+      csrfToken: this.tokens.csrf(token),
       usuario: {
         id: usuario.id,
         colegioId: usuario.colegioId,
         usuario: usuario.usuario,
+        emailContacto: usuario.emailContacto,
         nombres: usuario.nombres ?? '',
         apellidos: usuario.apellidos ?? '',
         esAdmin: usuario.esAdmin,
@@ -114,21 +123,35 @@ export class AuthContextService {
   private async resolverPlataforma(
     sesion: SesionAuthRow,
     plataformaUsuarioId: string,
+    token: string,
   ): Promise<PlataformaAuthContext | null> {
     const usuario = await this.repo.findPlataformaUsuarioPorId(
       platformTenantContext(),
       plataformaUsuarioId,
     );
     if (usuario === null || !usuario.activo) return null;
+    const rol = normalizarRolPlataforma(usuario.rol);
+    if (rol === null) return null;
+
+    // O-01: el camino de colegio refresca actividad; el de plataforma no lo
+    // hacía y la sesión moría a los 60 min aunque el operador trabajara.
+    if (Date.now() - sesion.ultimaActividadEn.getTime() > ACTIVIDAD_THROTTLE_MS) {
+      await this.repo.touchSesionPlataforma(platformTenantContext(), sesion.id);
+    }
+
     return {
       tipo: 'plataforma',
       sesionId: sesion.id,
       expiraEn: sesion.expiraEn,
+      csrfToken: this.tokens.csrf(token),
       plataformaUsuario: {
         id: usuario.id,
+        usuario: usuario.usuario,
         email: usuario.email,
         nombreCompleto: usuario.nombreCompleto,
-        rol: usuario.rol,
+        rol,
+        debeCambiarPassword: usuario.debeCambiarPassword,
+        fotoUrl: usuario.fotoUrl,
       },
     };
   }

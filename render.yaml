@@ -66,6 +66,10 @@ services:
       # en otro dominio registrable (p. ej. *.vercel.app contra *.onrender.com).
       - key: COOKIE_SAMESITE
         value: lax
+      # Render pone un proxy delante: 1 hop de confianza para que req.ip sea la
+      # IP real que añade el edge. No subir este número sin revisar el edge.
+      - key: TRUST_PROXY
+        value: '1'
       # Secretos: se completan en el dashboard, nunca en el repo.
       - key: DATABASE_URL
         sync: false
@@ -80,3 +84,11 @@ services:
       # Opcional: sin él la API sigue funcionando con el cupo por IP.
       - key: DATOS_GOV_APP_TOKEN
         sync: false
+      # Recuperación por enlace mágico con Resend. La clave se carga en el
+      # dashboard (sync: false); el remitente y la URL son públicos.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        value: EduPlatform <no-reply@eduplatform.co>
+      - key: WEB_URL
+        value: https://www.eduplatform.co

@@ -1,0 +1,433 @@
+/* modulos.css — piezas compartidas por Académico, Horarios, Calificaciones,
+ * Documentos, Auditoría, Portal y la verificación pública. Solo tokens M3. */
+
+.dash-eyebrow {
+  margin: 0 0 4px;
+  font:
+    500 12px/16px var(--font-inter),
+    Inter,
+    sans-serif;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--md-sys-color-primary);
+}
+
+.dash-accesos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dash-acceso {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dash-acceso:hover {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent);
+}
+
+.dash-acceso > .material-symbols-outlined:first-child {
+  color: var(--md-sys-color-primary);
+}
+
+.dash-acceso-texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dash-acceso-texto strong {
+  font:
+    600 14px/20px var(--font-inter),
+    Inter,
+    sans-serif;
+}
+
+.dash-acceso-texto span {
+  font:
+    400 12px/16px var(--font-inter),
+    Inter,
+    sans-serif;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dash-alerta {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container);
+  color: inherit;
+  font:
+    400 13px/18px var(--font-inter),
+    Inter,
+    sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dash-alerta--advertencia {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.dash-alerta--error {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.dash-actividad-fila {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.dash-actividad-punto {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  margin-top: 6px;
+  border-radius: 9999px;
+  background: var(--md-sys-color-primary);
+}
+
+.mod-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.mod-columnas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.mod-form {
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-large);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mod-form > summary {
+  cursor: pointer;
+  font:
+    600 14px/20px var(--font-inter),
+    Inter,
+    sans-serif;
+  color: var(--md-sys-color-primary);
+  list-style-position: inside;
+}
+
+.mod-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mod-tabla-envoltura {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.mod-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font:
+    400 13px/18px var(--font-inter),
+    Inter,
+    sans-serif;
+}
+
+.mod-tabla th,
+.mod-tabla td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  text-align: left;
+  vertical-align: top;
+}
+
+.mod-tabla th {
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.mod-tabla th small {
+  display: block;
+  font-weight: 400;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.mod-nota {
+  width: 64px;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font:
+    400 14px/20px var(--font-inter),
+    Inter,
+    sans-serif;
+  text-align: right;
+}
+
+.mod-fecha,
+.mod-select-estado {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font:
+    400 14px/20px var(--font-inter),
+    Inter,
+    sans-serif;
+}
+
+.mod-select-estado {
+  min-width: 140px;
+}
+
+.mod-campo-fecha {
+  display: flex;
+  flex-direction: column;
+}
+
+.mod-acciones-fila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mod-icono-peligro {
+  border: 0;
+  background: transparent;
+  color: var(--md-sys-color-error);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 9999px;
+}
+
+.mod-icono-peligro:hover {
+  background: var(--md-sys-color-error-container);
+}
+
+.mod-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-small);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font:
+    400 13px/18px var(--font-jetbrains),
+    ui-monospace,
+    monospace;
+  resize: vertical;
+}
+
+.mod-enlace {
+  color: var(--md-sys-color-primary);
+  font:
+    500 13px/18px var(--font-inter),
+    Inter,
+    sans-serif;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.mod-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.documento-plantilla {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--md-sys-shape-corner-small);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  font:
+    400 12px/18px var(--font-jetbrains),
+    ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media print {
+  .dash-sidebar,
+  .dash-topbar,
+  .m3-btn,
+  .mod-form,
+  .dash-toast {
+    display: none !important;
+  }
+
+  .dash-page,
+  .dash-main,
+  .dash-content,
+  .verificar-pagina {
+    display: block;
+    padding: 0;
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .documento-imprimible {
+    box-shadow: none;
+    max-width: none;
+  }
+}
+
+.portal-pagina,
+.verificar-pagina {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.portal-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.portal-cabecera h1 {
+  margin: 0 0 4px;
+  font:
+    600 28px/36px var(--font-fraunces),
+    Fraunces,
+    Georgia,
+    serif;
+}
+
+.portal-cabecera p {
+  margin: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.portal-acciones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.portal-selector {
+  max-width: 520px;
+}
+
+.portal-columnas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.verificar-tarjeta {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.verificar-estado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  font:
+    600 14px/20px var(--font-inter),
+    Inter,
+    sans-serif;
+}
+
+.verificar-estado--ok {
+  background: var(--md-sys-color-success-container);
+  color: var(--md-sys-color-on-success-container);
+}
+
+.verificar-estado--error {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.verificar-datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.verificar-datos dt {
+  font:
+    500 11px/16px var(--font-inter),
+    Inter,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.verificar-datos dd {
+  margin: 2px 0 0;
+  font:
+    400 14px/20px var(--font-inter),
+    Inter,
+    sans-serif;
+}
+
+@media (max-width: 900px) {
+  .mod-columnas,
+  .portal-columnas,
+  .mod-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .portal-pagina,
+  .verificar-pagina {
+    padding: 20px 14px 40px;
+  }
+
+  .verificar-datos {
+    grid-template-columns: 1fr;
+  }
+}

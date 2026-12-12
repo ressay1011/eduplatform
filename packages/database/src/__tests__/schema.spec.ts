@@ -1,5 +1,5 @@
 /**
- * Smoke test del esquema: las 31 tablas del modelo existen y usan nombres
+ * Smoke test del esquema: las 36 tablas del modelo existen y usan nombres
  * snake_case exactos (coincidentes con MODELO-DATOS.md). Este test también
  * garantiza que el barrel importa sin ciclos ni errores.
  */
@@ -19,6 +19,8 @@ const TABLAS: Array<[string, unknown]> = [
   ['usuarios_permisos', schema.usuariosPermisos],
   ['tipos_usuario', schema.tiposUsuario],
   ['usuarios_tipos', schema.usuariosTipos],
+  ['solicitudes_recuperacion', schema.solicitudesRecuperacion],
+  ['enlaces_recuperacion', schema.enlacesRecuperacion],
   ['estudiantes', schema.estudiantes],
   ['acudientes_estudiantes', schema.acudientesEstudiantes],
   ['anios_lectivos', schema.aniosLectivos],
@@ -48,8 +50,15 @@ describe('esquema de base de datos', () => {
     expect(getTableName(tabla as never)).toBe(nombre);
   });
 
-  it('exporta exactamente 34 tablas (modelo + roles + auditoría + asistencia)', () => {
+  it('exporta exactamente 36 tablas (modelo + roles + auditoría + asistencia)', () => {
     const tablas = Object.values(schema).filter((v) => is(v, PgTable));
-    expect(tablas).toHaveLength(34);
+    expect(tablas).toHaveLength(36);
+  });
+
+  it('certificados guarda el estado y la anulación', () => {
+    expect(schema.certificados.estado.name).toBe('estado');
+    expect(schema.certificados.anuladoEn.name).toBe('anulado_en');
+    expect(schema.certificados.anuladoPorId.name).toBe('anulado_por_id');
+    expect(schema.certificados.motivoAnulacion.name).toBe('motivo_anulacion');
   });
 });

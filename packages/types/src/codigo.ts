@@ -22,3 +22,23 @@ export function sufijoDeUsuario(usuario: string): string | null {
   const sufijo = limpio.slice(posicion + 1);
   return /^[a-z0-9ñ](?:[a-z0-9ñ-]{1,30}[a-z0-9ñ])$/.test(sufijo) ? sufijo : null;
 }
+
+/** Longitudes del identificador: parte local acotada y total como respaldo. */
+export const PARTE_LOCAL_USUARIO_MIN = 3;
+export const PARTE_LOCAL_USUARIO_MAX = 24;
+export const USUARIO_LARGO_MAX = 64;
+
+/**
+ * Parte local del usuario: lo que va antes de la última `@`. Sin `@`, el
+ * identificador entero es la parte local (el sufijo del colegio se añade
+ * después en el alta).
+ */
+export function parteLocalDeUsuario(usuario: string): string {
+  const posicion = usuario.lastIndexOf('@');
+  return posicion === -1 ? usuario : usuario.slice(0, posicion);
+}
+
+/** `true` si la parte local tiene entre 3 y 24 caracteres. */
+export function esParteLocalUsuarioValida(valor: string): boolean {
+  return valor.length >= PARTE_LOCAL_USUARIO_MIN && valor.length <= PARTE_LOCAL_USUARIO_MAX;
+}

@@ -20,8 +20,18 @@ const CODE_POR_STATUS: Record<number, ErrorCode> = {
   403: ErrorCodes.FORBIDDEN,
   404: ErrorCodes.NOT_FOUND,
   409: ErrorCodes.CONFLICT,
+  415: ErrorCodes.UNSUPPORTED_MEDIA_TYPE,
   423: ErrorCodes.ACCOUNT_LOCKED,
   429: ErrorCodes.RATE_LIMITED,
+};
+
+/**
+ * Mensajes de las excepciones que genera Nest (no de las que lanza la app con
+ * `apiError`, que ya traen su texto). El 429 del throttler llegaba al cliente
+ * como `ThrottlerException: Too Many Requests`: un texto interno en inglés.
+ */
+const MENSAJE_POR_STATUS: Partial<Record<number, string>> = {
+  429: 'Demasiados intentos. Espera un minuto e intenta de nuevo.',
 };
 
 /** Extrae un mensaje legible del cuerpo de una HttpException (sin `as`). */
@@ -85,7 +95,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
         success: false,
         error: {
           code: CODE_POR_STATUS[status] ?? ErrorCodes.INTERNAL_ERROR,
-          message: extractMessage(body, exception.message),
+          message: MENSAJE_POR_STATUS[status] ?? extractMessage(body, exception.message),
         },
       };
       response.status(status).json(wrapped);
@@ -129,7 +139,31 @@ function errorDeCuerpo(
       message: 'El cuerpo de la petición no es JSON válido',
     };
   }
+
+  // Nest envuelve algunos errores de body-parser en un HttpException: el
+  // `type` original se pierde, pero el mensaje del parser sigue visible. Se
+  // detecta aquí para no filtrarlo al cliente (B-04).
+  if (exception instanceof HttpException) {
+    const respuesta = exception.getResponse();
+    if (typeof respuesta === 'object' && respuesta !== null) {
+      const mensaje = Reflect.get(respuesta, 'message');
+      if (typeof mensaje === 'string' && esMensajeDeParser(mensaje)) {
+        return {
+          status: 400,
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: 'El cuerpo de la petición no es JSON válido',
+        };
+      }
+    }
+  }
   return null;
+}
+
+/** Mensaje típico de JSON.parse que no debe llegar al cliente. */
+function esMensajeDeParser(mensaje: string): boolean {
+  return /JSON at position|Unexpected token|Expected .* in JSON|Unexpected end of JSON/i.test(
+    mensaje,
+  );
 }
 
 /**

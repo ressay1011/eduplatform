@@ -37,13 +37,13 @@ const COLEGIO = {
 };
 
 describe('ColegioOnboardingSchema', () => {
-  it('exige el nombre oficial: es el que va en certificados y actas', () => {
+  it('no exige el nombre oficial: llega del MEN y no se pide en el formulario', () => {
+    // Un colegio creado a mano (sin DANE) no tiene nombre oficial y tiene que
+    // poder guardarse: el dato se completa solo cuando se busca el código.
     const sinOficial: Record<string, unknown> = { ...COLEGIO };
     delete sinOficial['nombreOficial'];
-    expect(ColegioOnboardingSchema.safeParse(sinOficial).success).toBe(false);
-    expect(ColegioOnboardingSchema.safeParse({ ...COLEGIO, nombreOficial: '  ' }).success).toBe(
-      false,
-    );
+    expect(ColegioOnboardingSchema.safeParse(sinOficial).success).toBe(true);
+    expect(ColegioOnboardingSchema.safeParse(COLEGIO).success).toBe(true);
   });
 
   it('acepta el paso 1 sin subdominio ni dominio de correo', () => {

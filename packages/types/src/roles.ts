@@ -9,17 +9,16 @@ import { z } from 'zod';
 import { PermisoCodigoSchema } from './usuarios';
 
 /** Pestaña del módulo Personas a la que pertenece un rol. */
-export const TIPOS_PERSONA_ROL = ['EMPLEADO', 'ESTUDIANTE', 'ACUDIENTE'] as const;
-export const TipoPersonaRolSchema = z.enum(TIPOS_PERSONA_ROL);
+const TIPOS_PERSONA_ROL = ['EMPLEADO', 'ESTUDIANTE', 'ACUDIENTE'] as const;
+const TipoPersonaRolSchema = z.enum(TIPOS_PERSONA_ROL);
 export type TipoPersonaRol = (typeof TIPOS_PERSONA_ROL)[number];
 
 /** Alcance de una persona sobre las sedes del colegio. */
 export const ALCANCES = ['TODAS', 'ESPECIFICAS'] as const;
-export const AlcanceSchema = z.enum(ALCANCES);
 export type Alcance = (typeof ALCANCES)[number];
 
-export const NombreRolSchema = z.string().trim().min(2, 'Mínimo 2 caracteres').max(60);
-export const DescripcionRolSchema = z.string().trim().max(200);
+const NombreRolSchema = z.string().trim().min(2, 'Mínimo 2 caracteres').max(60);
+const DescripcionRolSchema = z.string().trim().max(200);
 
 /** POST /roles */
 export const CrearRolSchema = z.object({
@@ -64,7 +63,7 @@ export interface ListaRoles {
 }
 
 /** Sede asignada a una persona (alcance ESPECIFICAS). */
-export interface SedeAsignada {
+interface SedeAsignada {
   id: string;
   nombre: string;
 }

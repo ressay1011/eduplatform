@@ -34,17 +34,16 @@ export function esEmailValido(valor: string): boolean {
  * correr en el wizard y en el `ColegioOnboardingSchema` de la API.
  */
 export { digitoVerificadorNit, esNitValido, normalizarNit } from '@eduplatform/types';
+import { UsuarioSchema } from '@eduplatform/types';
+
 /**
- * Nombre de usuario del colegio (no es un correo): 3–64 caracteres, letras en
- * cualquier caja, números, punto, guion, guion bajo y `@`, sin espacios.
- * Espejo de `UsuarioSchema` de @eduplatform/types.
+ * Nombre de usuario del colegio (no es un correo): parte local 3–24, total
+ * 3–64, letras en cualquier caja, números, punto, guion, guion bajo y `@`, sin
+ * espacios. Usa el MISMO `UsuarioSchema` que valida la API para no duplicar la
+ * regla; antes había una copia manual que podía desincronizarse.
  */
 export function esUsuarioValido(valor: string): boolean {
-  return (
-    /^[A-Za-z0-9Ññ](?:[A-Za-z0-9Ññ._@-]*[A-Za-z0-9Ññ])$/.test(valor) &&
-    valor.length >= 3 &&
-    valor.length <= 64
-  );
+  return UsuarioSchema.safeParse(valor).success;
 }
 
 /** Teléfono: de 7 a 12 dígitos (con +57 deja 12), con espacios, paréntesis y guiones. */

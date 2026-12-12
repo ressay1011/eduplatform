@@ -6,7 +6,7 @@
  * API (env.TOKEN_PEPPER). Un dump de la BD no permite reusar sesiones.
  */
 import { Injectable } from '@nestjs/common';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { env } from '../../config/env';
 
 @Injectable()
@@ -21,5 +21,21 @@ export class SessionTokenService {
     return createHash('sha256')
       .update(token + env.TOKEN_PEPPER)
       .digest('hex');
+  }
+
+  /**
+   * Token CSRF derivado del token de sesión: no se guarda en BD, cambia con la
+   * sesión y no se puede calcular sin el pepper del servidor. Viaja al cliente
+   * en el login y en `/auth/me`; el navegador lo devuelve en `x-csrf-token`.
+   */
+  csrf(token: string): string {
+    return createHmac('sha256', env.TOKEN_PEPPER).update(`csrf:${token}`).digest('base64url');
+  }
+
+  /** Comparación en tiempo constante del token CSRF esperado y el recibido. */
+  csrfValido(esperado: string, recibido: string): boolean {
+    const a = Buffer.from(esperado);
+    const b = Buffer.from(recibido);
+    return a.length === b.length && timingSafeEqual(a, b);
   }
 }

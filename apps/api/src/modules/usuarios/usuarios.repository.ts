@@ -26,6 +26,7 @@ export interface UsuarioRow {
   nombres: string | null;
   apellidos: string | null;
   usuario: string;
+  emailContacto: string | null;
   tipoDocumento: TipoDocumento | null;
   numeroDocumento: string | null;
   esAdmin: boolean;
@@ -42,6 +43,7 @@ const USUARIO_COLUMNS = {
   nombres: usuarios.nombres,
   apellidos: usuarios.apellidos,
   usuario: usuarios.usuario,
+  emailContacto: usuarios.emailContacto,
   tipoDocumento: usuarios.tipoDocumento,
   numeroDocumento: usuarios.numeroDocumento,
   esAdmin: usuarios.esAdmin,
@@ -71,6 +73,7 @@ export class UsuariosRepository extends BaseRepository {
           ilike(usuarios.nombres, patron),
           ilike(usuarios.apellidos, patron),
           ilike(usuarios.usuario, patron),
+          ilike(usuarios.emailContacto, patron),
           ilike(usuarios.numeroDocumento, patron),
         );
         if (busqueda !== undefined) condiciones.push(busqueda);
@@ -150,6 +153,24 @@ export class UsuariosRepository extends BaseRepository {
     });
   }
 
+  /** Hash solo para verificar la contraseña actual en cambios sensibles. */
+  async passwordHashDe(ctx: TenantContext, id: string): Promise<string | null> {
+    return this.withTenant(ctx, async (tx) => {
+      const [fila] = await tx
+        .select({ passwordHash: usuarios.passwordHash })
+        .from(usuarios)
+        .where(
+          and(
+            eq(usuarios.id, id),
+            eq(usuarios.colegioId, ctx.colegioId),
+            isNull(usuarios.deletedAt),
+          ),
+        )
+        .limit(1);
+      return fila?.passwordHash ?? null;
+    });
+  }
+
   async findPorDocumento(
     ctx: TenantContext,
     tipoDocumento: TipoDocumento,
@@ -211,6 +232,7 @@ export class UsuariosRepository extends BaseRepository {
     ctx: TenantContext,
     valores: {
       usuario: string;
+      emailContacto: string | null;
       passwordHash: string;
       nombres: string;
       apellidos: string;
@@ -227,6 +249,7 @@ export class UsuariosRepository extends BaseRepository {
         .values({
           colegioId: ctx.colegioId,
           usuario: valores.usuario.toLowerCase(),
+          emailContacto: valores.emailContacto,
           passwordHash: valores.passwordHash,
           nombres: valores.nombres,
           apellidos: valores.apellidos,
@@ -252,6 +275,7 @@ export class UsuariosRepository extends BaseRepository {
       nombres?: string | undefined;
       apellidos?: string | undefined;
       usuario?: string | undefined;
+      emailContacto?: string | null | undefined;
       tipoDocumento?: TipoDocumento | undefined;
       numeroDocumento?: string | undefined;
       activo?: boolean | undefined;
@@ -266,6 +290,7 @@ export class UsuariosRepository extends BaseRepository {
           ...(cambios.nombres !== undefined ? { nombres: cambios.nombres } : {}),
           ...(cambios.apellidos !== undefined ? { apellidos: cambios.apellidos } : {}),
           ...(cambios.usuario !== undefined ? { usuario: cambios.usuario.toLowerCase() } : {}),
+          ...(cambios.emailContacto !== undefined ? { emailContacto: cambios.emailContacto } : {}),
           ...(cambios.tipoDocumento !== undefined ? { tipoDocumento: cambios.tipoDocumento } : {}),
           ...(cambios.numeroDocumento !== undefined
             ? { numeroDocumento: cambios.numeroDocumento }

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { generarPaleta } from '@eduplatform/types';
 import {
   CLAVE_BRANDING,
+  PALETA_TTL_MS,
   aplicarBranding,
   aplicarGuardado,
   aplicarPaleta,
@@ -44,6 +45,28 @@ describe('guardarPaleta y leerPaletaGuardada', () => {
     const leido = leerPaletaGuardada();
     expect(leido?.codigo).toBe('juanaarias');
     expect(leido?.paleta.claro).toEqual(paleta.claro);
+  });
+
+  it('caduca la paleta guardada: no se pinta la de otro colegio para siempre', () => {
+    guardarPaleta('colegio-a', paleta);
+    expect(leerPaletaGuardada()?.codigo).toBe('colegio-a');
+
+    // Guardado de hace 31 días (el TTL son 30): se descarta y se limpia.
+    localStorage.setItem(
+      CLAVE_BRANDING,
+      JSON.stringify({
+        codigo: 'colegio-a',
+        paleta,
+        vistoEn: Date.now() - PALETA_TTL_MS - 24 * 60 * 60 * 1000,
+      }),
+    );
+    expect(leerPaletaGuardada()).toBeNull();
+    expect(localStorage.getItem(CLAVE_BRANDING)).toBeNull();
+  });
+
+  it('el formato viejo (sin `vistoEn`) tampoco se pinta', () => {
+    localStorage.setItem(CLAVE_BRANDING, JSON.stringify({ codigo: 'colegio-a', paleta }));
+    expect(leerPaletaGuardada()).toBeNull();
   });
 
   it('ignora JSON roto o sin paleta', () => {

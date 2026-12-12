@@ -20,6 +20,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { AlcancePermiso, TIPOS_DOCUMENTO } from '@eduplatform/types';
@@ -37,8 +38,15 @@ export const usuarios = pgTable(
     colegioId: uuid('colegio_id')
       .notNull()
       .references(() => colegios.id, { onDelete: 'restrict' }),
+    /**
+     * Rol único de la persona (módulo Personas). `null` mientras no se migre
+     * una cuenta antigua con permisos individuales.
+     */
+    rolId: uuid('rol_id').references(() => roles.id, { onDelete: 'set null' }),
     usuario: text('usuario').notNull(),
     passwordHash: text('password_hash').notNull(),
+    /** Correo real para enlaces de recuperación (el usuario@codigo no lo es). */
+    emailContacto: text('email_contacto'),
     // Los datos personales se pueden completar después: solo la credencial es
     // obligatoria (`usuario` y `password_hash` no vacíos, ver checks).
     nombres: text('nombres'),
@@ -47,11 +55,6 @@ export const usuarios = pgTable(
     numeroDocumento: text('numero_documento'),
     /** Único "rol" fijo: admin del colegio (todos los permisos implícitos). */
     esAdmin: boolean('es_admin').notNull().default(false),
-    /**
-     * Rol único de la persona (módulo Personas). `null` mientras no se migre
-     * una cuenta antigua con permisos individuales.
-     */
-    rolId: uuid('rol_id').references(() => roles.id, { onDelete: 'set null' }),
     /** Alcance sobre sedes: TODAS o solo las listadas en `usuarios_sedes`. */
     alcance: text('alcance', { enum: ['TODAS', 'ESPECIFICAS'] })
       .notNull()
@@ -69,6 +72,11 @@ export const usuarios = pgTable(
   (t) => [
     // El mismo usuario puede existir en colegios distintos; dentro del colegio es único.
     unique('usuarios_colegio_usuario_unique').on(t.colegioId, t.usuario),
+    // Un colegio conserva un solo admin activo. La regla se refuerza en la BD
+    // además del servicio: dos altas simultáneas no pueden saltarse la validación.
+    uniqueIndex('usuarios_un_admin_activo')
+      .on(t.colegioId)
+      .where(sql`${t.esAdmin} = true AND ${t.activo} = true AND ${t.deletedAt} IS NULL`),
     check('usuarios_usuario_no_vacio', sql`${t.usuario} <> ''`),
     check('usuarios_password_no_vacio', sql`${t.passwordHash} <> ''`),
     unique('usuarios_colegio_documento_unique').on(t.colegioId, t.tipoDocumento, t.numeroDocumento),

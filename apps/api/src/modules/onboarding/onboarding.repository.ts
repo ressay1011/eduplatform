@@ -27,6 +27,8 @@ export interface DatosColegio {
   nombre: string;
   /** Nombre completo del MEN para documentos oficiales (vacío = usar `nombre`). */
   nombreOficial?: string | undefined;
+  /** Rector que reporta el MEN; se guarda al buscar el DANE, no viene del form. */
+  rector?: string | undefined;
   nit?: string | undefined;
   codigoDane: string;
   /**
@@ -72,6 +74,7 @@ export interface FotoOnboarding {
     id: string;
     nombre: string;
     nombreOficial: string | null;
+    rector: string | null;
     nit: string | null;
     codigoDane: string | null;
     municipio: string;
@@ -110,6 +113,7 @@ const COLEGIO_COLUMNS = {
   id: colegios.id,
   nombre: colegios.nombre,
   nombreOficial: colegios.nombreOficial,
+  rector: colegios.rector,
   nit: colegios.nit,
   codigoDane: colegios.codigoDane,
   municipio: colegios.municipio,
@@ -242,6 +246,7 @@ export class OnboardingRepository extends BaseRepository {
             datos.nombreOficial === undefined || datos.nombreOficial === ''
               ? null
               : datos.nombreOficial,
+          rector: datos.rector === undefined || datos.rector === '' ? null : datos.rector,
           nit: datos.nit ?? null,
           codigoDane: datos.codigoDane,
           municipio: datos.municipio,

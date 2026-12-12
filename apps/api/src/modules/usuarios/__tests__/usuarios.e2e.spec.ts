@@ -38,6 +38,15 @@ describe('Usuarios (e2e)', () => {
   let app: INestApplication;
   let db: Database;
 
+  async function canjearEnlace(enlace: string, passwordNueva: string): Promise<void> {
+    const token = new URL(enlace).searchParams.get('token');
+    expect(token).toBeTruthy();
+    const r = await request(app.getHttpServer())
+      .post('/api/auth/recuperar-password')
+      .send({ token, passwordNueva });
+    expect(r.status).toBe(200);
+  }
+
   // Sufijo aleatorio: varios specs corren en hilos en paralelo y con
   // `Date.now()` compartían milisegundo (choque de codigo_dane/codigo).
   const sufijo = String(randomInt(0, 100_000_000)).padStart(8, '0');
@@ -260,11 +269,11 @@ describe('Usuarios (e2e)', () => {
     expect(res.body.error.code).toBe('FORBIDDEN');
   });
 
-  it('catálogo de permisos: 36 códigos agrupados por módulo', async () => {
+  it('catálogo de permisos: 37 códigos agrupados por módulo', async () => {
     const agente = await login(lectorEmail, PASSWORD_STAFF);
     const res = await agente.get('/api/usuarios/permisos');
     expect(res.status).toBe(200);
-    expect(res.body.data).toHaveLength(36);
+    expect(res.body.data).toHaveLength(37);
     expect(res.body.data[0]).toHaveProperty('codigo');
     expect(res.body.data[0]).toHaveProperty('modulo');
   });
@@ -450,24 +459,26 @@ describe('Usuarios (e2e)', () => {
 
     const reset = await admin.post(`/api/usuarios/${lector.id}/reset-password`);
     expect(reset.status).toBe(200);
-    const nueva = reset.body.data.passwordTemporal as string;
-    expect(nueva).toHaveLength(12);
+    expect(reset.body.data.passwordTemporal).toBeUndefined();
+    expect(reset.body.data.enlace).toContain('/recuperar-password?token=');
 
     // La sesión previa quedó revocada.
     const meViejo = await agenteLector.get('/api/auth/me');
     expect(meViejo.status).toBe(401);
 
-    // La contraseña anterior ya no sirve; la temporal sí (y obliga cambio).
+    // La contraseña anterior ya no sirve; el enlace permite crear una nueva.
     const vieja = await request(app.getHttpServer())
       .post('/api/auth/login')
       .send({ usuario: lectorEmail, password: PASSWORD_STAFF });
     expect(vieja.status).toBe(401);
 
+    const nueva = 'ClaveNuevaLector123!';
+    await canjearEnlace(String(reset.body.data.enlace), nueva);
     const nuevaLogin = await request(app.getHttpServer())
       .post('/api/auth/login')
       .send({ usuario: lectorEmail, password: nueva });
     expect(nuevaLogin.status).toBe(200);
-    expect(nuevaLogin.body.data.usuario.debeCambiarPassword).toBe(true);
+    expect(nuevaLogin.body.data.usuario.debeCambiarPassword).toBe(false);
   });
 
   it('no permite resetear la propia contraseña desde este módulo', async () => {
@@ -543,11 +554,14 @@ describe('Usuarios (e2e)', () => {
     if (lector === undefined) throw new Error('lector no encontrado');
     const reset = await admin.post(`/api/usuarios/${lector.id}/reset-password`);
     expect(reset.status).toBe(200);
+    expect(reset.body.data.enlace).toContain('/recuperar-password?token=');
 
-    // Con la contraseña nueva entra: sin limpiar el mapa seguiría en 423.
+    // Con la contraseña nueva del enlace entra: sin limpiar el mapa seguiría en 423.
+    const nueva = 'ClaveDesbloqueoLector123!';
+    await canjearEnlace(String(reset.body.data.enlace), nueva);
     const nuevo = await request(app.getHttpServer())
       .post('/api/auth/login')
-      .send({ usuario: lectorEmail, password: reset.body.data.passwordTemporal as string });
+      .send({ usuario: lectorEmail, password: nueva });
     expect(nuevo.status).toBe(200);
   });
 
@@ -574,5 +588,38 @@ describe('Usuarios (e2e)', () => {
       .post('/api/auth/login')
       .send({ usuario: usuarioÑ, password: temporal });
     expect(entrada.status).toBe(200);
+  });
+
+  it('el admin cambia solo su parte local y exige la contraseña actual', async () => {
+    const admin = await login(adminEmail, PASSWORD_ADMIN);
+    const sinActual = await admin.patch(`/api/usuarios/${adminAId}`).send({
+      usuario: 'admin-renombrado',
+    });
+    expect(sinActual.status).toBe(400);
+
+    const claveMala = await admin.patch(`/api/usuarios/${adminAId}`).send({
+      usuario: 'admin-renombrado',
+      passwordActual: 'NoEsLaActual123',
+    });
+    expect(claveMala.status).toBe(401);
+
+    const nuevoLocal = 'admin-renombrado';
+    const ok = await admin.patch(`/api/usuarios/${adminAId}`).send({
+      usuario: nuevoLocal,
+      passwordActual: PASSWORD_ADMIN,
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.usuario).toBe(`${nuevoLocal}@${codigoA}`);
+
+    // El login viejo deja de existir; el nuevo conserva la misma cuenta.
+    const viejo = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ usuario: adminEmail, password: PASSWORD_ADMIN });
+    expect(viejo.status).toBe(401);
+
+    const nuevo = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ usuario: `${nuevoLocal}@${codigoA}`, password: PASSWORD_ADMIN });
+    expect(nuevo.status).toBe(200);
   });
 });

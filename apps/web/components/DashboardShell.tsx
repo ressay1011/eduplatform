@@ -23,17 +23,69 @@ interface ItemNav {
   icono: string;
   texto: string;
   ruta?: string;
+  /** Cualquiera de estos permisos hace visible el ítem (el admin ve todo). */
+  permisos?: readonly string[];
 }
 
 const NAV: ItemNav[] = [
   { id: 'inicio', icono: 'home', texto: 'Inicio', ruta: '/dashboard' },
-  { id: 'calificaciones', icono: 'grading', texto: 'Calificaciones' },
-  { id: 'horarios', icono: 'calendar_month', texto: 'Horarios' },
-  { id: 'personas', icono: 'groups', texto: 'Personas', ruta: '/dashboard/personas' },
-  { id: 'documentos', icono: 'description', texto: 'Documentos' },
-  { id: 'reportes', icono: 'insights', texto: 'Reportes' },
-  { id: 'auditoria', icono: 'fact_check', texto: 'Auditoría' },
-  { id: 'configuracion', icono: 'settings', texto: 'Configuración' },
+  { id: 'perfil', icono: 'account_circle', texto: 'Mi perfil', ruta: '/dashboard/perfil' },
+  {
+    id: 'academico',
+    icono: 'school',
+    texto: 'Académico',
+    ruta: '/dashboard/academico',
+    permisos: ['configuracion.ver'],
+  },
+  {
+    id: 'asistencia',
+    icono: 'fact_check',
+    texto: 'Asistencia',
+    ruta: '/dashboard/asistencia',
+    permisos: ['asistencia.ver'],
+  },
+  {
+    id: 'calificaciones',
+    icono: 'grading',
+    texto: 'Calificaciones',
+    ruta: '/dashboard/calificaciones',
+    permisos: ['calificaciones.ver_propias', 'calificaciones.ver_todas'],
+  },
+  {
+    id: 'horarios',
+    icono: 'calendar_month',
+    texto: 'Horarios',
+    ruta: '/dashboard/horarios',
+    permisos: ['horarios.ver'],
+  },
+  {
+    id: 'personas',
+    icono: 'groups',
+    texto: 'Personas',
+    ruta: '/dashboard/personas',
+    permisos: ['estudiantes.ver', 'usuarios.ver'],
+  },
+  {
+    id: 'documentos',
+    icono: 'description',
+    texto: 'Documentos',
+    ruta: '/dashboard/documentos',
+    permisos: ['documentos.generar', 'documentos.ver_historial'],
+  },
+  {
+    id: 'auditoria',
+    icono: 'fact_check',
+    texto: 'Auditoría',
+    ruta: '/dashboard/auditoria',
+    permisos: ['auditoria.ver'],
+  },
+  {
+    id: 'portal',
+    icono: 'account_circle',
+    texto: 'Mi portal',
+    ruta: '/portal',
+    permisos: ['portal.consultar'],
+  },
 ];
 
 const AvisoContext = createContext<(texto: string) => void>(() => undefined);
@@ -136,8 +188,33 @@ export function DashboardShell({ seccion, breadcrumb, children }: DashboardShell
 
   const { usuario, colegio } = sesion;
   const saludo = nombreCorto(usuario);
-  const rolVisible = sesion.esAdmin ? 'Rector' : 'Personal del colegio';
+  const rolVisible = sesion.esAdmin
+    ? 'Rector'
+    : sesion.permisos.includes('calificaciones.ver_todas')
+      ? 'Coordinación'
+      : sesion.permisos.includes('matriculas.administrar')
+        ? 'Secretaría'
+        : sesion.permisos.includes('calificaciones.editar')
+          ? 'Docente'
+          : sesion.permisos.includes('portal.consultar')
+            ? 'Portal'
+            : 'Personal del colegio';
   const anio = new Date().getFullYear();
+  const visibles = NAV.filter(
+    (item) =>
+      (sesion.esAdmin ||
+        item.permisos === undefined ||
+        item.permisos.some((permiso) => sesion.permisos.includes(permiso))) &&
+      !(
+        item.id === 'portal' &&
+        (sesion.esAdmin ||
+          sesion.permisos.includes('calificaciones.editar') ||
+          sesion.permisos.includes('calificaciones.ver_todas') ||
+          sesion.permisos.includes('matriculas.administrar') ||
+          sesion.permisos.includes('documentos.generar') ||
+          sesion.permisos.includes('usuarios.ver'))
+      ),
+  );
 
   return (
     <div className="dash-page">
@@ -162,7 +239,7 @@ export function DashboardShell({ seccion, breadcrumb, children }: DashboardShell
         </div>
 
         <nav className="dash-menu" aria-label="Menú principal">
-          {NAV.map((item) => {
+          {visibles.map((item) => {
             const activo = item.id === seccion;
             return (
               <button

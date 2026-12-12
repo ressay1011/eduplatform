@@ -13,7 +13,7 @@ import { Test } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import {
   auditLog,
   colegios,
@@ -30,6 +30,7 @@ import { configureApp } from '../../../app.setup';
 import { DATABASE } from '../../../shared/database.module';
 import { SIN_COLEGIO_ID } from '../../../shared/platform-context';
 import { AuthService } from '../auth.service';
+import { LoginAttemptsService } from '../login-attempts.service';
 import { RequirePermission } from '../decorators/require-permission.decorator';
 
 /** Endpoint SOLO para este spec: ejercita el PermissionsGuard (ADR-003). */
@@ -48,6 +49,19 @@ const PASSWORD_ADMIN = 'AdminSegura123';
 const PASSWORD_STAFF = 'StaffSegura123';
 const PASSWORD_NUEVA = 'NuevaSegura456';
 
+/** Expiración absoluta de la cookie de sesión, en epoch ms. */
+function expiracionDeSesion(headers: Record<string, unknown>): number {
+  const raw = headers['set-cookie'];
+  if (!Array.isArray(raw)) throw new Error('La respuesta no trae Set-Cookie');
+  const cookie = raw.map(String).find((c) => c.startsWith('eduplatform_sesion='));
+  if (cookie === undefined) throw new Error('La respuesta no trae la cookie de sesión');
+  const match = cookie.match(/Expires=([^;]+)/i);
+  if (match?.[1] === undefined) throw new Error('La cookie no trae Expires');
+  const valor = Date.parse(match[1]);
+  if (!Number.isFinite(valor)) throw new Error('Expires inválido');
+  return valor;
+}
+
 describe('Auth (e2e)', () => {
   let app: INestApplication;
   let db: Database;
@@ -62,7 +76,8 @@ describe('Auth (e2e)', () => {
   const emailStaffA = `staff-a@${codigoA}`;
   const emailAdminB = `user-b@${codigoB}`;
   // Usuario con forma de correo: entra porque lleva el código del colegio al final.
-  const emailGmailA = `rector.juanaarias.${sufijo}@gmail.com@${codigoA}`;
+  // La parte local (incluido el correo interno) cabe en los 24 caracteres.
+  const emailGmailA = `rector.arias@gmail.com@${codigoA}`;
   // Usuario cuyo sufijo ES el código: resuelve el colegio sin pista.
   const usuarioSufijoA = `rector@${codigoA}`;
   let colegioAId = '';
@@ -213,7 +228,7 @@ describe('Auth (e2e)', () => {
         codigo: codigoA,
         nombre: 'Colegio E2E A',
         codigoDane: `1${sufijo}000`,
-        estado: 'PRUEBA',
+        estado: 'ACTIVO',
       },
     });
   });
@@ -253,6 +268,19 @@ describe('Auth (e2e)', () => {
 
     expect(body.data.colegio.id).toBe(colegioAId);
     expect(body.data.usuario.usuario).toBe(usuarioSufijoA);
+  });
+
+  it('un JSON malformado devuelve un mensaje genérico, sin detalle del parser', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{"usuario": "admin@e2e"');
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      success: false,
+      error: { code: 'VALIDATION_ERROR', message: 'El cuerpo de la petición no es JSON válido' },
+    });
+    expect(JSON.stringify(res.body)).not.toContain('position');
   });
 
   it('un sufijo que no es el código de ningún colegio → 401', async () => {
@@ -319,6 +347,35 @@ describe('Auth (e2e)', () => {
     expect(filas[0]?.intentos).toBe(1);
   });
 
+  it('B-02: una contraseña correcta entra aunque el identificador esté bloqueado', async () => {
+    app.get(LoginAttemptsService).limpiar(emailAdminA);
+    await withTenant(db, platformCtx, (tx) =>
+      tx
+        .update(usuarios)
+        .set({ intentosFallidos: 0, bloqueadoHasta: null })
+        .where(eq(usuarios.id, adminId)),
+    );
+
+    for (let i = 0; i < 5; i += 1) {
+      const fallo = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ usuario: emailAdminA, password: 'Incorrecta999' });
+      expect(fallo.status).toBe(401);
+    }
+
+    // El identificador quedó bloqueado (6.º intento con clave mala → 423)…
+    const bloqueado = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ usuario: emailAdminA, password: 'Incorrecta999' });
+    expect(bloqueado.status).toBe(423);
+
+    // …pero el dueño con la contraseña correcta no queda fuera.
+    const correcto = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ usuario: emailAdminA, password: PASSWORD_ADMIN });
+    expect(correcto.status).toBe(200);
+  });
+
   it('login correcto → 200, cookie httpOnly y reset de intentos', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/auth/login')
@@ -343,6 +400,35 @@ describe('Auth (e2e)', () => {
         .where(eq(usuarios.id, adminId)),
     );
     expect(filas[0]?.intentos).toBe(0);
+  });
+
+  it('rememberMe mantiene los 7 días solo para un usuario de colegio', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ usuario: emailAdminA, password: PASSWORD_ADMIN, rememberMe: true });
+    expect(res.status).toBe(200);
+
+    const restante = expiracionDeSesion(res.headers) - Date.now();
+    expect(restante).toBeGreaterThan(6 * 24 * 60 * 60 * 1000);
+    expect(restante).toBeLessThan(8 * 24 * 60 * 60 * 1000);
+  });
+
+  it('rememberMe no se revoca por la inactividad de 60 minutos', async () => {
+    const login = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ usuario: emailAdminA, password: PASSWORD_ADMIN, rememberMe: true });
+    expect(login.status).toBe(200);
+    const cookie = (login.headers['set-cookie'] as unknown as string[]).map(String).join('; ');
+
+    await withTenant(db, platformCtx, (tx) =>
+      tx
+        .update(sesiones)
+        .set({ ultimaActividadEn: new Date(Date.now() - 61 * 60_000) })
+        .where(and(eq(sesiones.usuarioId, adminId), eq(sesiones.recordar, true))),
+    );
+
+    const me = await request(app.getHttpServer()).get('/api/auth/me').set('Cookie', cookie);
+    expect(me.status).toBe(200);
   });
 
   it('tras vencer el bloqueo, un fallo NO vuelve a bloquear (cuenta recuperable)', async () => {
@@ -460,6 +546,26 @@ describe('Auth (e2e)', () => {
     expect(res.body.error.message).toBe('Usuario o contraseña incorrectos');
   });
 
+  it('purga sesiones expiradas o revocadas antiguas', async () => {
+    const tokenHash = `limpieza-${Date.now()}-${randomInt(0, 1_000_000)}`;
+    await withTenant(db, platformCtx, (tx) =>
+      tx.insert(sesiones).values({
+        colegioId: colegioAId,
+        usuarioId: adminId,
+        tokenHash,
+        expiraEn: new Date(Date.now() - 8 * 24 * 60 * 60_000),
+      }),
+    );
+
+    const borradas = await app.get(AuthService).limpiarSesionesAntiguas();
+    expect(borradas).toBeGreaterThanOrEqual(1);
+
+    const restantes = await withTenant(db, platformCtx, (tx) =>
+      tx.select({ id: sesiones.id }).from(sesiones).where(eq(sesiones.tokenHash, tokenHash)),
+    );
+    expect(restantes).toHaveLength(0);
+  });
+
   it('me sin cookie → 401', async () => {
     const res = await request(app.getHttpServer()).get('/api/auth/me');
     expect(res.status).toBe(401);
@@ -534,7 +640,7 @@ describe('Auth (e2e)', () => {
     expect(permitido.status).toBe(200);
   });
 
-  it('cambio de contraseña (primer login): sin actual, y revoca las demás sesiones', async () => {
+  it('cambio de contraseña (primer login): no exige la actual y revoca las demás sesiones', async () => {
     // Primer ingreso: contraseña inicial sin cambiar (la que puso el admin).
     await withTenant(db, platformCtx, (tx) =>
       tx.update(usuarios).set({ debeCambiarPassword: true }).where(eq(usuarios.id, staffId)),
@@ -550,6 +656,7 @@ describe('Auth (e2e)', () => {
       .send({ usuario: emailStaffA, password: PASSWORD_STAFF })
       .expect(200);
 
+    // La temporal ya se usó para entrar: no tiene sentido pedirla de nuevo.
     const cambio = await agent
       .post('/api/auth/cambiar-password')
       .send({ passwordNueva: PASSWORD_NUEVA });
@@ -583,6 +690,12 @@ describe('Auth (e2e)', () => {
       .post('/api/auth/cambiar-password')
       .send({ passwordNueva: PASSWORD_NUEVA });
     expect(res.status).toBe(400);
+
+    const incorrecta = await agent
+      .post('/api/auth/cambiar-password')
+      .send({ passwordActual: 'NoEsLaActual123', passwordNueva: PASSWORD_NUEVA });
+    expect(incorrecta.status).toBe(401);
+    expect(incorrecta.body.error.code).toBe('INVALID_CREDENTIALS');
   });
 
   it('logout revoca la sesión y limpia la cookie', async () => {
@@ -651,5 +764,76 @@ describe('Auth (e2e)', () => {
     );
     expect(despues.body.data.primaryColor).toBe('#a3331a');
     expect(despues.headers['etag']).not.toBe(etag);
+  });
+
+  it('en local no se confía en X-Forwarded-For', () => {
+    const expressApp = app.getHttpAdapter().getInstance() as { get(clave: string): unknown };
+    expect(expressApp.get('trust proxy')).toBe(0);
+  });
+
+  it('una sesión de colegio pendiente de eliminación deja de resolver', async () => {
+    const agent = request.agent(app.getHttpServer());
+    await agent
+      .post('/api/auth/login')
+      .send({ usuario: emailAdminA, password: PASSWORD_ADMIN })
+      .expect(200);
+
+    const [original] = await withTenant(db, platformCtx, (tx) =>
+      tx.select({ estado: colegios.estado }).from(colegios).where(eq(colegios.id, colegioAId)),
+    );
+    const estadoOriginal =
+      original?.estado === 'ACTIVO' ||
+      original?.estado === 'SUSPENDIDO' ||
+      original?.estado === 'PENDIENTE_ELIMINACION'
+        ? original.estado
+        : 'ACTIVO';
+
+    await withTenant(db, platformCtx, (tx) =>
+      tx
+        .update(colegios)
+        .set({ estado: 'PENDIENTE_ELIMINACION', deletedAt: new Date() })
+        .where(eq(colegios.id, colegioAId)),
+    );
+    try {
+      const me = await agent.get('/api/auth/me');
+      expect(me.status).toBe(401);
+    } finally {
+      await withTenant(db, platformCtx, (tx) =>
+        tx
+          .update(colegios)
+          .set({ estado: estadoOriginal, deletedAt: null })
+          .where(eq(colegios.id, colegioAId)),
+      );
+    }
+  });
+
+  it('R6: ni la auditoría ni la sesión guardan IP ni user-agent', async () => {
+    const agent = request.agent(app.getHttpServer());
+    await agent
+      .post('/api/auth/login')
+      .send({ usuario: emailAdminA, password: PASSWORD_ADMIN })
+      .expect(200);
+
+    const [auditoria] = await withTenant(db, platformCtx, (tx) =>
+      tx
+        .select({ metadata: auditLog.metadata })
+        .from(auditLog)
+        .where(and(eq(auditLog.colegioId, colegioAId), eq(auditLog.accion, 'LOGIN')))
+        .orderBy(desc(auditLog.createdAt))
+        .limit(1),
+    );
+    expect(auditoria?.metadata).not.toHaveProperty('ip');
+    expect(auditoria?.metadata).not.toHaveProperty('userAgent');
+
+    const [sesion] = await withTenant(db, platformCtx, (tx) =>
+      tx
+        .select({ ipOrigen: sesiones.ipOrigen, userAgent: sesiones.userAgent })
+        .from(sesiones)
+        .where(eq(sesiones.usuarioId, adminId))
+        .orderBy(desc(sesiones.createdAt))
+        .limit(1),
+    );
+    expect(sesion?.ipOrigen).toBeNull();
+    expect(sesion?.userAgent).toBeNull();
   });
 });

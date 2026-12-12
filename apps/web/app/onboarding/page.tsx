@@ -13,7 +13,15 @@
  * y 6 importa matrículas con un CSV que se valida contra los cursos reales
  * (POST /matriculas/importar).
  */
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type TouchEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type TouchEvent,
+} from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -28,6 +36,7 @@ import {
   type CursoMatricula,
   type EstadoOnboarding,
   type ResultadoImportacionMatriculas,
+  type SedeMen,
   type SedeOnboarding,
   type TipoDocumento,
 } from '@eduplatform/types';
@@ -36,6 +45,7 @@ import { SelectField } from '@/components/SelectField';
 import { TextField } from '@/components/TextField';
 import { Toast } from '@/components/Toast';
 import { esEmailValido, esNitValido, esTelefonoValido } from '@/lib/validacion';
+import { sedesPendientes, yaLaTienes } from '@/lib/onboarding-sedes';
 import { useEmpleados, useRoles, useSedes } from '@/hooks/usePersonas';
 import { SESION_KEY } from '@/hooks/useSesion';
 import { useAnchoMovil } from '@/hooks/useAnchoMovil';
@@ -64,6 +74,9 @@ import {
   type FilaCsvMatricula,
 } from '@/lib/matriculas';
 import { gestoDePaso, necesitaBienvenida } from '@/lib/onboarding-movil';
+
+// Estilos propios del asistente (todo lo `.onb-*`).
+import './onboarding.css';
 
 const PASOS = [
   'Colegio',
@@ -102,15 +115,7 @@ const ZONAS_SIN_GESTO = 'input, textarea, select, [role="dialog"], .onb-tabla-en
  * Campos del paso 1 con regla propia: se validan al perder el foco y otra vez al
  * continuar. El calendario y los períodos van aparte (no son campos de texto).
  */
-const CAMPOS_PASO_1 = [
-  'nombre',
-  'nombreOficial',
-  'nit',
-  'telefono',
-  'email',
-  'departamento',
-  'municipio',
-] as const;
+const CAMPOS_PASO_1 = ['nombre', 'nit', 'telefono', 'email', 'departamento', 'municipio'] as const;
 
 type CampoPaso1 = (typeof CAMPOS_PASO_1)[number];
 
@@ -194,6 +199,7 @@ function periodosBase(calendario: 'A' | 'B', anio: number): PeriodoForm[] {
 const IDENTIDAD_VACIA = {
   nombre: '',
   nombreOficial: '',
+  rector: '',
   nit: '',
   municipio: '',
   departamento: '',
@@ -227,14 +233,21 @@ export default function OnboardingPage() {
   const movil = useAnchoMovil();
   /** Bienvenida del colegio recién creado: se decide una sola vez, al cargar. */
   const [bienvenida, setBienvenida] = useState(false);
-  /** Aviso antes de salir del paso 1 sin código DANE (no hay nada guardado). */
-  const [confirmarSalida, setConfirmarSalida] = useState(false);
+  /**
+   * Aviso antes de cerrar la sesión: `confirmar` cuando el paso está completo,
+   * `sin-guardar` cuando no hay nada que guardar (paso a medias o sin colegio).
+   */
+  const [salida, setSalida] = useState<'sin-guardar' | 'confirmar' | 'terminar' | null>(null);
+  /** Período esperando confirmación para quitarse de la lista del paso 2. */
+  const [periodoAQuitar, setPeriodoAQuitar] = useState<PeriodoForm | null>(null);
 
   // Paso 1
   const [colegio, setColegio] = useState({
     nombre: '',
-    /** Nombre completo del MEN: va en certificados y actas. */
+    /** Nombre completo del MEN: va en certificados y actas (no se edita). */
     nombreOficial: '',
+    /** Rector que reporta el MEN: también llega de la búsqueda del DANE. */
+    rector: '',
     nit: '',
     codigoDane: '',
     municipio: '',
@@ -252,6 +265,19 @@ export default function OnboardingPage() {
   /** Errores de validación por campo; se pintan bajo cada campo y se limpian al escribir. */
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [periodos, setPeriodos] = useState<PeriodoForm[]>([]);
+  /**
+   * Sedes que publica el MEN para el colegio (sugerencia del paso 3) y el año
+   * del reporte. Llegan con la consulta del DANE; si el asistente se retoma,
+   * se vuelven a pedir al entrar al paso (la API las cachea 6 h).
+   */
+  const [sedesMen, setSedesMen] = useState<SedeMen[]>([]);
+  /** El MEN decía que hay sedes pero no llegaron: se avisa y se ofrece reintentar. */
+  const [sedesMenFallo, setSedesMenFallo] = useState(false);
+  const [anioMen, setAnioMen] = useState(0);
+  /** La lista de sedes del MEN se despliega solo si el admin la pide. */
+  const [verSedesMen, setVerSedesMen] = useState(false);
+  /** Código DANE con el que ya se pidieron las sedes (evita repetir la consulta). */
+  const sedesMenPedidasRef = useRef('');
   /**
    * Último calendario que el servidor aceptó (o el que trajo la carga).
    *
@@ -295,6 +321,8 @@ export default function OnboardingPage() {
   // Paso 2
   const [sede, setSede] = useState({
     nombre: 'Principal',
+    /** Código DANE de la sede: lo trae el MEN y se conserva al editar. */
+    codigoDaneSede: '',
     direccion: '',
     // Ubicación de la sede: por defecto la del colegio, pero una IE puede tener
     // sedes en otro municipio.
@@ -347,6 +375,7 @@ export default function OnboardingPage() {
     setColegio({
       nombre: data.colegio.nombre,
       nombreOficial: data.colegio.nombreOficial ?? '',
+      rector: data.colegio.rector ?? '',
       nit: data.colegio.nit ?? '',
       codigoDane: data.colegio.codigoDane,
       municipio: data.colegio.municipio,
@@ -391,6 +420,7 @@ export default function OnboardingPage() {
       setJornada(data.sedes[0].jornadas[0] ?? Jornada.MANANA);
       setSede({
         nombre: data.sedes[0].nombre,
+        codigoDaneSede: data.sedes[0].codigoDaneSede ?? '',
         // Una sede vieja sin dirección se completa con la del colegio.
         direccion: data.sedes[0].direccion ?? data.colegio.direccion ?? '',
         // Una sede guardada sin ubicación hereda la del colegio.
@@ -405,6 +435,7 @@ export default function OnboardingPage() {
       sedeInicializadaRef.current = true;
       setSede((actual) => ({
         nombre: 'Principal',
+        codigoDaneSede: '',
         direccion: data.colegio.direccion ?? '',
         municipio: data.colegio.municipio,
         departamento: data.colegio.departamento,
@@ -438,7 +469,78 @@ export default function OnboardingPage() {
     }
   }, [data]);
 
+  /**
+   * Pide las sedes del MEN para el código y, si el establecimiento dice que tiene
+   * sedes pero no llegan (la consulta agregada del portal se cayó o se pasó de
+   * tiempo), reintenta UNA vez: la segunda suele encontrarla ya cacheada.
+   * Devuelve `true` si quedó pendiente de reintentar a mano.
+   */
+  const pedirSedesMen = useCallback(async (codigo: string): Promise<void> => {
+    // Dos intentos: la consulta agregada del portal puede caerse en frío y la
+    // segunda suele encontrarla ya cacheada.
+    for (let intento = 0; intento < 2; intento += 1) {
+      try {
+        const datos = await buscarColegioDane(codigo);
+        if (datos.sedesMen.length > 0) {
+          setSedesMen(datos.sedesMen);
+          setAnioMen(datos.anio);
+          setSedesMenFallo(false);
+          return;
+        }
+        // El establecimiento no reporta sedes: no hay nada que reintentar.
+        if (datos.sedes === 0) {
+          setSedesMenFallo(false);
+          return;
+        }
+      } catch {
+        // Sin respuesta del MEN no se bloquea nada: el paso funciona a mano.
+      }
+    }
+    setSedesMenFallo(true);
+  }, []);
+
+  /**
+   * Paso 3: las sedes del MEN llegan con la consulta del DANE del paso 1. Si el
+   * asistente se retoma más tarde, esa consulta no se repite, así que aquí se
+   * piden una sola vez por código al abrir el paso. Sin datos (o con el portal
+   * caído) el paso sigue igual: las sedes se escriben a mano.
+   */
+  useEffect(() => {
+    if (paso !== 3) return;
+    const codigo = data?.colegio.codigoDane ?? '';
+    if (codigo === '' || sedesMen.length > 0 || sedesMenPedidasRef.current === codigo) return;
+    sedesMenPedidasRef.current = codigo;
+    void pedirSedesMen(codigo);
+  }, [paso, sedesMen.length, data?.colegio.codigoDane, pedirSedesMen]);
+
+  /** Confirmado el diálogo del período: se quita y los demás se renumeran. */
+  function confirmarQuitarPeriodo(): void {
+    const periodo = periodoAQuitar;
+    setPeriodoAQuitar(null);
+    if (periodo !== null) quitarPeriodo(periodo.numero);
+  }
+
+  /** «Reintentar» del aviso: vuelve a pedirlas sin esperar al guard de una vez. */
+  function reintentarSedesMen(): void {
+    const codigo = data?.colegio.codigoDane ?? '';
+    if (codigo === '') return;
+    setSedesMenFallo(false);
+    void pedirSedesMen(codigo);
+  }
+
   const cursosPrevistos = useMemo(() => grados.length * letras.length, [grados, letras]);
+  /** Sedes del MEN que todavía no están creadas en el colegio. */
+  const sedesMenPendientes = useMemo(
+    () => sedesPendientes(sedesMen, data?.sedes ?? []),
+    [sedesMen, data?.sedes],
+  );
+  /** Datos que el MEN publica de la sede abierta (si viene de la lista). */
+  const datosMenDeSede = useMemo(
+    () => sedesMen.find((s) => s.codigoDaneSede === sede.codigoDaneSede) ?? null,
+    [sedesMen, sede.codigoDaneSede],
+  );
+  /** Texto de la jornada como se lee en la UI («Noche», no «NOCTURNA»). */
+  const textoJornada = (j: Jornada): string => JORNADAS.find((x) => x.valor === j)?.texto ?? j;
   const sedeActual = data?.sedes.find((s) => s.id === sedeId) ?? data?.sedes[0];
 
   /**
@@ -526,6 +628,7 @@ export default function OnboardingPage() {
             : periodosBase(datos.calendario, datos.anioLectivo),
         nit: colegio.nit === '' ? undefined : colegio.nit,
         nombreOficial: colegio.nombreOficial,
+        rector: colegio.rector === '' ? undefined : colegio.rector,
         direccion: colegio.direccion === '' ? undefined : colegio.direccion,
         telefono: colegio.telefono === '' ? undefined : colegio.telefono,
       }),
@@ -760,10 +863,6 @@ export default function OnboardingPage() {
     switch (campo) {
       case 'nombre':
         return colegio.nombre.trim().length < 3 ? 'Escribe el nombre del colegio.' : null;
-      case 'nombreOficial':
-        return colegio.nombreOficial.trim().length < 3
-          ? 'Escribe el nombre oficial: es el que va en certificados y actas.'
-          : null;
       case 'nit':
         return colegio.nit.trim() !== '' && !esNitValido(colegio.nit)
           ? 'NIT inválido: de 8 a 15 dígitos con el de verificación opcional, p. ej. 900123456-7'
@@ -862,6 +961,9 @@ export default function OnboardingPage() {
       const datos = await buscarColegioDane(codigo);
       if (id !== busquedaRef.current) return;
       setCodigoBuscado(codigo);
+      sedesMenPedidasRef.current = codigo;
+      setSedesMen(datos.sedesMen);
+      setAnioMen(datos.anio);
       // El MEN manda «INSTITUCION EDUCATIVA TECNICA DEPARTAMENTAL …»: lo
       // dejamos en «I.E.T.D. …» antes de prellenar, y el admin ajusta si quiere.
       const nombre = nombreSaneado(datos.nombre);
@@ -871,6 +973,7 @@ export default function OnboardingPage() {
           nombre,
           // El nombre completo se guarda aparte: es el que va en los documentos.
           nombreOficial: nombreOficialMen(datos.nombre),
+          rector: datos.rector ?? '',
           municipio: datos.municipio,
           departamento: datos.departamento,
           direccion: datos.direccion ?? '',
@@ -897,8 +1000,8 @@ export default function OnboardingPage() {
       // anteriores; el MEN acaba de sustituirlos.
       olvidarErrores(
         datos.email === null || datos.email === undefined
-          ? ['nombre', 'nombreOficial', 'departamento', 'municipio']
-          : ['nombre', 'nombreOficial', 'departamento', 'municipio', 'email'],
+          ? ['nombre', 'departamento', 'municipio']
+          : ['nombre', 'departamento', 'municipio', 'email'],
       );
       setExito(`Datos del MEN de ${datos.anio} cargados. Revísalos y ajusta lo que haga falta.`);
     } catch (e) {
@@ -918,6 +1021,8 @@ export default function OnboardingPage() {
         setPeriodos([]);
         setErrores({});
         setCodigoBuscado(null);
+        setSedesMen([]);
+        setAnioMen(0);
       }
     } finally {
       if (id === busquedaRef.current) {
@@ -1016,6 +1121,7 @@ export default function OnboardingPage() {
     setSedeId(s.id);
     setSede({
       nombre: s.nombre,
+      codigoDaneSede: s.codigoDaneSede ?? '',
       direccion: s.direccion ?? data?.colegio.direccion ?? '',
       municipio: s.municipio || data?.colegio.municipio || '',
       departamento: s.departamento || data?.colegio.departamento || '',
@@ -1033,6 +1139,7 @@ export default function OnboardingPage() {
     setSedeId('');
     setSede({
       nombre: '',
+      codigoDaneSede: '',
       direccion: '',
       municipio: data?.colegio.municipio ?? '',
       departamento: data?.colegio.departamento ?? '',
@@ -1063,6 +1170,7 @@ export default function OnboardingPage() {
         await guardarSedeOnboarding({
           id: sedeId === '' ? undefined : sedeId,
           nombre: sede.nombre.trim(),
+          codigoDaneSede: sede.codigoDaneSede === '' ? undefined : sede.codigoDaneSede,
           direccion: sede.direccion === '' ? undefined : sede.direccion,
           municipio: sede.municipio === '' ? undefined : sede.municipio,
           departamento: sede.departamento === '' ? undefined : sede.departamento,
@@ -1078,6 +1186,98 @@ export default function OnboardingPage() {
       setGuardando(false);
     }
     nuevaSede();
+  }
+
+  /**
+   * «Traer las N»: guarda lo que haya en el formulario (casi siempre la sede
+   * «Principal» con la dirección del colegio), completa con su código DANE las
+   * sedes que ya existen y crea las que faltan.
+   *
+   * El orden importa: hasta 2026-11-15 las pendientes se calculaban ANTES de
+   * guardar la sede abierta, así que un colegio sin sedes recibía «Principal» +
+   * las 7 del MEN y la principal quedaba duplicada.
+   */
+  async function traerSedesMen(): Promise<void> {
+    if (sedesMen.length === 0) return;
+    const municipioColegio = data?.colegio.municipio ?? '';
+    const departamentoColegio = data?.colegio.departamento ?? '';
+    setGuardando(true);
+    setAviso(null);
+    try {
+      let estado: EstadoOnboarding | null = null;
+      let idPrincipal: string | null = null;
+
+      const nombreActual = sede.nombre.trim();
+      if (nombreActual !== '' && sede.jornadas.length > 0) {
+        estado = await guardarSedeOnboarding({
+          id: sedeId === '' ? undefined : sedeId,
+          nombre: nombreActual,
+          codigoDaneSede: sede.codigoDaneSede === '' ? undefined : sede.codigoDaneSede,
+          direccion: sede.direccion === '' ? undefined : sede.direccion,
+          municipio: sede.municipio === '' ? undefined : sede.municipio,
+          departamento: sede.departamento === '' ? undefined : sede.departamento,
+          jornadas: sede.jornadas,
+        });
+        if (sedeId === '') idPrincipal = estado.sedes.at(-1)?.id ?? null;
+      }
+
+      // La lista de sedes con la que se compara es la de DESPUÉS de guardar.
+      let actuales = estado?.sedes ?? data?.sedes ?? [];
+
+      // Las que ya están (la «Principal», sobre todo) se completan con el código
+      // DANE del MEN y con la ubicación si la tenían vacía: no se duplican.
+      let completadas = 0;
+      for (const propuesta of sedesMen) {
+        const existente = actuales.find((s) => yaLaTienes(propuesta, [s]));
+        if (existente === undefined || (existente.codigoDaneSede ?? '') !== '') continue;
+        estado = await guardarSedeOnboarding({
+          id: existente.id,
+          nombre: existente.nombre,
+          codigoDaneSede: propuesta.codigoDaneSede,
+          direccion: existente.direccion ?? undefined,
+          municipio: existente.municipio || propuesta.municipio || undefined,
+          departamento: existente.departamento || propuesta.departamento || undefined,
+          jornadas: existente.jornadas,
+        });
+        actuales = estado.sedes;
+        completadas += 1;
+      }
+
+      const pendientes = sedesPendientes(sedesMen, actuales);
+      for (const propuesta of pendientes) {
+        estado = await guardarSedeOnboarding({
+          nombre: propuesta.nombre,
+          codigoDaneSede: propuesta.codigoDaneSede,
+          municipio:
+            propuesta.municipio ?? (municipioColegio === '' ? undefined : municipioColegio),
+          departamento:
+            propuesta.departamento ??
+            (departamentoColegio === '' ? undefined : departamentoColegio),
+          jornadas: propuesta.jornadas,
+        });
+      }
+
+      if (estado !== null) aplicar(estado);
+      if (idPrincipal !== null) setSedeId(idPrincipal);
+      setVerSedesMen(false);
+
+      const partes: string[] = [];
+      if (pendientes.length > 0) {
+        partes.push(
+          pendientes.length === 1 ? '1 sede agregada' : `${pendientes.length} sedes agregadas`,
+        );
+      }
+      if (completadas > 0) {
+        partes.push(
+          completadas === 1 ? '1 completada con su DANE' : `${completadas} completadas con su DANE`,
+        );
+      }
+      setExito(partes.length > 0 ? `${partes.join(' · ')}.` : 'Las sedes ya estaban creadas.');
+    } catch (e) {
+      setAviso(e instanceof ApiError ? e.message : 'No se pudieron agregar las sedes del MEN.');
+    } finally {
+      setGuardando(false);
+    }
   }
 
   /** Elimina la sede abierta: el primer clic pide confirmación. */
@@ -1101,6 +1301,7 @@ export default function OnboardingPage() {
         setSedeId(resto.id);
         setSede({
           nombre: resto.nombre,
+          codigoDaneSede: resto.codigoDaneSede ?? '',
           direccion: resto.direccion ?? estado.colegio.direccion ?? '',
           municipio: resto.municipio || estado.colegio.municipio,
           departamento: resto.departamento || estado.colegio.departamento,
@@ -1129,6 +1330,7 @@ export default function OnboardingPage() {
       const estado = await guardarSedeOnboarding({
         id: creando ? undefined : sedeId,
         nombre: sede.nombre.trim(),
+        codigoDaneSede: sede.codigoDaneSede === '' ? undefined : sede.codigoDaneSede,
         direccion: sede.direccion === '' ? undefined : sede.direccion,
         municipio: sede.municipio === '' ? undefined : sede.municipio,
         departamento: sede.departamento === '' ? undefined : sede.departamento,
@@ -1159,17 +1361,54 @@ export default function OnboardingPage() {
   }
 
   /**
-   * «Guardar y salir»: guarda de verdad el paso actual. Antes solo llamaba a
-   * `guardarPasoOnboarding(paso)`, que marca el paso en el colegio y no escribe
-   * los datos, así que en el paso 1 se perdía todo lo escrito.
-   *
-   * Sin código DANE el colegio aún no existe: en lugar de cerrar en silencio,
-   * se abre el aviso de salida (`confirmarSalida`).
+   * Cerrar sesión de verdad: la cookie se invalida en la API y la caché de la
+   * sesión se tira antes de volver al login. Lo usan la bienvenida, el aviso de
+   * salida y «Guardar y salir» mientras el onboarding siga abierto.
+   */
+  async function salirDeLaCuenta(): Promise<void> {
+    setSalida(null);
+    setGuardando(true);
+    try {
+      await cerrarSesion();
+    } catch {
+      // La cookie pudo haber expirado ya: igual volvemos al login.
+    }
+    qc.removeQueries({ queryKey: SESION_KEY });
+    router.push('/login');
+  }
+
+  /**
+   * «Guardar y salir» no guarda de una: cerrar la sesión no se deshace, así que
+   * primero abre el diálogo. Si el paso está completo pide confirmación; si le
+   * falta algo avisa de que no se guarda —sin atrapar al admin— y deja salir.
+   */
+  function pedirSalida(): void {
+    setAviso(null);
+    if (paso === 1 && !formHabilitado) {
+      setSalida('sin-guardar');
+      return;
+    }
+    const problemas = paso === 1 ? validarIdentidad() : paso === 2 ? validarCalendario() : {};
+    setErrores(problemas);
+    if (Object.keys(problemas).length > 0) {
+      setSalida('sin-guardar');
+      return;
+    }
+    if (paso === 3 && sede.jornadas.length === 0) {
+      setSalida('sin-guardar');
+      return;
+    }
+    setSalida('confirmar');
+  }
+
+  /**
+   * Confirmado el diálogo: guarda el paso actual si tiene datos y cierra la
+   * sesión. Lo llama el botón del diálogo, nunca la página directamente.
    */
   async function salir(): Promise<void> {
     setAviso(null);
     if (paso === 1 && !formHabilitado) {
-      setConfirmarSalida(true);
+      setSalida('sin-guardar');
       return;
     }
     setGuardando(true);
@@ -1178,7 +1417,7 @@ export default function OnboardingPage() {
         const problemas = validarIdentidad();
         setErrores(problemas);
         if (Object.keys(problemas).length > 0) {
-          setAviso('Revisa los campos marcados: no se guardó nada.');
+          setSalida('sin-guardar');
           return;
         }
         aplicar(await mutColegio.mutateAsync(guardadoRef.current), 1);
@@ -1186,7 +1425,7 @@ export default function OnboardingPage() {
         const problemas = validarCalendario();
         setErrores(problemas);
         if (Object.keys(problemas).length > 0) {
-          setAviso('Revisa el calendario y los períodos: no se guardó nada.');
+          setSalida('sin-guardar');
           return;
         }
         aplicar(
@@ -1199,20 +1438,34 @@ export default function OnboardingPage() {
         );
       } else if (paso === 3) {
         if (sede.jornadas.length === 0) {
-          setAviso('Elige al menos una jornada para la sede.');
+          setSalida('sin-guardar');
           return;
         }
+        // Se manda el formulario completo: el repositorio escribe `null` en lo
+        // que no llegue, así que salir con medio formulario borraría el código
+        // DANE y la ubicación de la sede abierta.
         await guardarSedeOnboarding({
           id: sedeActual?.id,
           nombre: sede.nombre,
+          codigoDaneSede: sede.codigoDaneSede === '' ? undefined : sede.codigoDaneSede,
           direccion: sede.direccion === '' ? undefined : sede.direccion,
+          municipio: sede.municipio === '' ? undefined : sede.municipio,
+          departamento: sede.departamento === '' ? undefined : sede.departamento,
           jornadas: sede.jornadas,
         });
       }
       qc.setQueryData(['onboarding'], await guardarPasoOnboarding(paso));
-      router.push('/dashboard');
+      // `GuardiaAcceso` devuelve al asistente mientras el onboarding no esté
+      // cerrado, así que enviar a /dashboard no sacaba de aquí: la sesión se
+      // cierra y el admin vuelve por donde iba cuando entre otra vez.
+      await salirDeLaCuenta();
     } catch (e) {
-      setAviso(e instanceof ApiError ? e.message : 'No se pudo guardar. Intenta de nuevo.');
+      // Un rechazo de validación de la API tampoco puede dejar al admin atrapado.
+      if (e instanceof ApiError && (e.status === 400 || e.status === 422)) {
+        setSalida('sin-guardar');
+      } else {
+        setAviso(e instanceof ApiError ? e.message : 'No se pudo guardar. Intenta de nuevo.');
+      }
     } finally {
       setGuardando(false);
     }
@@ -1220,24 +1473,7 @@ export default function OnboardingPage() {
 
   /** Cierra el aviso de salida sin mover al admin de donde está. */
   function seguirAqui(): void {
-    setConfirmarSalida(false);
-  }
-
-  /**
-   * Cerrar sesión de verdad: la cookie se invalida en la API y la caché de la
-   * sesión se tira antes de volver al login. Lo usan la bienvenida y el aviso de
-   * salida del paso 1.
-   */
-  async function salirDeLaCuenta(): Promise<void> {
-    setConfirmarSalida(false);
-    setGuardando(true);
-    try {
-      await cerrarSesion();
-    } catch {
-      // La cookie pudo haber expirado ya: igual volvemos al login.
-    }
-    qc.removeQueries({ queryKey: SESION_KEY });
-    router.push('/login');
+    setSalida(null);
   }
 
   /** Vuelve un paso sin guardar: guardan el CTA, el gesto y las flechas. */
@@ -1317,7 +1553,7 @@ export default function OnboardingPage() {
     navegacion.current = {
       volver,
       avanzar: avanzarUnPaso,
-      activa: !bienvenida && !confirmarSalida,
+      activa: !bienvenida && salida === null && periodoAQuitar === null,
     };
   });
 
@@ -1340,7 +1576,7 @@ export default function OnboardingPage() {
    * Escape equivale a «Seguir aquí» y al cerrarse vuelve a donde estaba.
    */
   useEffect(() => {
-    if (!confirmarSalida) return;
+    if (salida === null && periodoAQuitar === null) return;
     const previo = document.activeElement;
     const dialogo = dialogoRef.current;
     dialogo?.querySelector<HTMLElement>('button')?.focus();
@@ -1348,7 +1584,8 @@ export default function OnboardingPage() {
     function alPulsar(evento: KeyboardEvent): void {
       if (evento.key === 'Escape') {
         evento.preventDefault();
-        setConfirmarSalida(false);
+        setSalida(null);
+        setPeriodoAQuitar(null);
         return;
       }
       if (evento.key !== 'Tab' || dialogo === null) return;
@@ -1370,15 +1607,15 @@ export default function OnboardingPage() {
       document.removeEventListener('keydown', alPulsar);
       if (previo instanceof HTMLElement) previo.focus();
     };
-  }, [confirmarSalida]);
+  }, [salida, periodoAQuitar]);
 
   async function terminar(): Promise<void> {
     setGuardando(true);
     setAviso(null);
     try {
       const resultado = await finalizarOnboarding();
+      // Al quedar `completado`, el efecto de arriba manda al panel.
       qc.setQueryData(['onboarding'], resultado.estado);
-      router.push('/dashboard');
     } catch (e) {
       setAviso(e instanceof ApiError ? e.message : 'No se pudo finalizar.');
     } finally {
@@ -1567,6 +1804,16 @@ export default function OnboardingPage() {
     if (exito !== null) setSelloExito(++selloRef.current);
   }, [exito]);
 
+  /**
+   * Con el onboarding cerrado, `/onboarding` no tiene nada que hacer: se manda al
+   * panel. Cuenta también cuando se cierra desde aquí (paso 7), así que esa
+   * navegación vive en un solo sitio. `replace` y no `push`: el asistente no
+   * debe quedar en el historial, o la flecha de atrás volvería a él y rebotaría.
+   */
+  useEffect(() => {
+    if (data?.completado === true) router.replace('/dashboard');
+  }, [data?.completado, router]);
+
   const toasts = [
     ...(aviso === null
       ? []
@@ -1607,6 +1854,14 @@ export default function OnboardingPage() {
       <main className="onb-cargando">
         <p>No pudimos cargar la configuración del colegio.</p>
         <M3Button onClick={() => router.push('/dashboard')}>Volver al dashboard</M3Button>
+      </main>
+    );
+  }
+
+  if (data.completado) {
+    return (
+      <main className="onb-cargando" aria-live="polite">
+        Abriendo el panel…
       </main>
     );
   }
@@ -1700,7 +1955,7 @@ export default function OnboardingPage() {
         </M3Button>
       )}
       {paso === 7 && (
-        <M3Button onClick={() => void terminar()} disabled={guardando}>
+        <M3Button onClick={() => setSalida('terminar')} disabled={guardando}>
           Entrar al dashboard
         </M3Button>
       )}
@@ -1767,7 +2022,6 @@ export default function OnboardingPage() {
 
           {paso === 1 && (
             <section className="onb-card" aria-busy={buscandoDane}>
-              <h2 className="onb-card-titulo">Identidad del colegio</h2>
               <TextField
                 id="onb-dane"
                 label="Código DANE"
@@ -1807,21 +2061,6 @@ export default function OnboardingPage() {
                       ayuda="Con dígito de verificación, p. ej. 900123456-7."
                       onBlur={() => validarAlSalir('nit')}
                     />
-                    {/* El nombre completo es largo: ocupa las dos columnas. */}
-                    <div className="onb-campo-ancho">
-                      <TextField
-                        id="onb-nombre-oficial"
-                        label="Nombre oficial (documentos)"
-                        value={colegio.nombreOficial}
-                        onChange={(v) => {
-                          setColegio({ ...colegio, nombreOficial: v });
-                          limpiarError('nombreOficial');
-                        }}
-                        error={errores['nombreOficial']}
-                        onBlur={() => validarAlSalir('nombreOficial')}
-                        ayuda="Obligatorio: como lo registra el MEN; se imprime en certificados y actas."
-                      />
-                    </div>
                     <SelectField
                       id="onb-departamento"
                       label="Departamento"
@@ -2008,7 +2247,7 @@ export default function OnboardingPage() {
                             <button
                               type="button"
                               className="onb-periodo-quitar"
-                              onClick={() => quitarPeriodo(p.numero)}
+                              onClick={() => setPeriodoAQuitar(p)}
                               disabled={periodos.length <= 2}
                               aria-label={`Quitar el ${p.nombre}`}
                               title={
@@ -2042,7 +2281,6 @@ export default function OnboardingPage() {
 
           {paso === 3 && (
             <section className="onb-card">
-              <p className="onb-nota">Cada curso pertenecerá a una sede y a una de sus jornadas.</p>
               <div className="onb-sedes">
                 {data.sedes.map((s) => (
                   <button
@@ -2082,6 +2320,70 @@ export default function OnboardingPage() {
                   </button>
                 )}
               </div>
+              {sedesMenFallo && sedesMen.length === 0 && (
+                <p className="onb-men-nota" role="status">
+                  No pudimos traer las sedes del MEN para este colegio. Puedes agregarlas a mano, o{' '}
+                  <button type="button" className="onb-men-ver" onClick={reintentarSedesMen}>
+                    reintentar
+                  </button>
+                  .
+                </p>
+              )}
+              {sedesMen.length > 0 && sedesMenPendientes.length > 0 && (
+                <div className="onb-men">
+                  <div className="onb-men-cab">
+                    <div>
+                      <p className="onb-men-tit">
+                        El MEN reporta {sedesMen.length} {sedesMen.length === 1 ? 'sede' : 'sedes'}
+                      </p>
+                      <p className="onb-men-sub">
+                        {anioMen > 0 ? `Reporte ${anioMen} · ` : ''}
+                        se crean con su código DANE y sus jornadas
+                      </p>
+                    </div>
+                    <div className="onb-men-acciones">
+                      <button
+                        type="button"
+                        className="onb-men-ver"
+                        aria-expanded={verSedesMen}
+                        onClick={() => setVerSedesMen((v) => !v)}
+                      >
+                        {verSedesMen ? 'Ocultar' : `Ver las ${sedesMen.length}`}
+                      </button>
+                      <M3Button onClick={() => void traerSedesMen()} disabled={guardando}>
+                        {sedesMenPendientes.length === 1
+                          ? 'Traer la que falta'
+                          : `Traer las ${sedesMenPendientes.length}`}
+                      </M3Button>
+                    </div>
+                  </div>
+                  {verSedesMen && (
+                    <ul className="onb-men-lista">
+                      {sedesMen.map((s) => (
+                        <li key={s.codigoDaneSede}>
+                          <span>
+                            <span className="onb-men-nombre">{s.nombre}</span>
+                            <span className="onb-men-meta">
+                              {s.jornadas.map(textoJornada).join(' · ')}
+                              {s.zona === null ? '' : ` · ${s.zona}`}
+                              {s.municipio !== null && s.municipio !== data.colegio.municipio
+                                ? ` · ${s.municipio}`
+                                : ''}
+                              {s.matricula > 0 ? ` · ${s.matricula} estudiantes` : ''}
+                            </span>
+                          </span>
+                          <span className="onb-men-estado">
+                            {yaLaTienes(s, data.sedes) ? 'Ya la tienes' : 'Falta'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="onb-men-nota">
+                    Las que ya tienes se completan con su código DANE; se agregan las que faltan.
+                  </p>
+                </div>
+              )}
               <div className="onb-grid">
                 <TextField
                   id="onb-sede-nombre"
@@ -2122,6 +2424,17 @@ export default function OnboardingPage() {
                   disabled={sede.departamento === ''}
                 />
               </div>
+              {sede.codigoDaneSede !== '' && (
+                <p className="onb-sede-dane">
+                  Código DANE de la sede: <strong>{sede.codigoDaneSede}</strong>
+                  {datosMenDeSede?.zona === null || datosMenDeSede?.zona === undefined
+                    ? ''
+                    : ` · ${datosMenDeSede.zona}`}
+                  {datosMenDeSede?.matricula !== undefined && datosMenDeSede.matricula > 0
+                    ? ` · ${datosMenDeSede.matricula} estudiantes`
+                    : ''}
+                </p>
+              )}
               <h2 className="onb-card-titulo">Jornadas que ofrece</h2>
               <div className="onb-opciones">
                 {JORNADAS.map((j) => {
@@ -2624,19 +2937,38 @@ export default function OnboardingPage() {
 
           <footer className="onb-footer">
             {movil && <div className="onb-acciones">{cta}</div>}
-            <button
-              type="button"
-              className="onb-salir"
-              onClick={() => void salir()}
-              disabled={guardando}
-            >
+            <button type="button" className="onb-salir" onClick={pedirSalida} disabled={guardando}>
               Guardar y salir
             </button>
           </footer>
         </main>
       </div>
 
-      {confirmarSalida && (
+      {periodoAQuitar !== null && (
+        <div className="onb-velo">
+          <div
+            className="onb-dialogo"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="onb-dialogo-periodo"
+            ref={dialogoRef}
+          >
+            <div className="onb-dialogo-icon" aria-hidden="true">
+              <span className="material-symbols-outlined">event_busy</span>
+            </div>
+            <h2 id="onb-dialogo-periodo">¿Seguro que deseas quitar el {periodoAQuitar.nombre}?</h2>
+            <p>Se quitará de la lista y los demás se renumeran.</p>
+            <div className="onb-dialogo-acciones">
+              <M3Button variante="text" onClick={() => setPeriodoAQuitar(null)}>
+                Cancelar
+              </M3Button>
+              <M3Button onClick={confirmarQuitarPeriodo}>Sí, quitar</M3Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {salida !== null && (
         <div className="onb-velo">
           <div
             className="onb-dialogo"
@@ -2645,16 +2977,34 @@ export default function OnboardingPage() {
             aria-labelledby="onb-dialogo-titulo"
             ref={dialogoRef}
           >
-            <h2 id="onb-dialogo-titulo">¿Salir sin vincular el colegio?</h2>
+            <div className="onb-dialogo-icon" aria-hidden="true">
+              <span className="material-symbols-outlined">logout</span>
+            </div>
+            <h2 id="onb-dialogo-titulo">
+              {salida === 'terminar' ? '¿Seguro que deseas terminar?' : '¿Seguro que deseas salir?'}
+            </h2>
             <p>
-              No has ingresado un código DANE, así que el colegio todavía no está creado. Si sales
-              ahora se cierra tu sesión; podrás retomar la configuración cuando entres de nuevo.
+              {salida === 'terminar'
+                ? 'Se cerrará el asistente y pasarás al panel.'
+                : salida === 'confirmar'
+                  ? 'Se cerrará la sesión.'
+                  : 'Paso incompleto, no se guardará y se cerrará la sesión.'}
             </p>
             <div className="onb-dialogo-acciones">
               <M3Button variante="text" onClick={seguirAqui}>
                 Seguir aquí
               </M3Button>
-              <M3Button onClick={() => void salirDeLaCuenta()}>Cerrar sesión</M3Button>
+              {salida === 'terminar' ? (
+                <M3Button onClick={() => void terminar()} disabled={guardando}>
+                  Sí, terminar
+                </M3Button>
+              ) : salida === 'confirmar' ? (
+                <M3Button onClick={() => void salir()} disabled={guardando}>
+                  Sí, guardar y salir
+                </M3Button>
+              ) : (
+                <M3Button onClick={() => void salirDeLaCuenta()}>Cerrar sesión</M3Button>
+              )}
             </div>
           </div>
         </div>
@@ -2666,7 +3016,7 @@ export default function OnboardingPage() {
 function tituloDe(paso: number): string {
   switch (paso) {
     case 1:
-      return 'Tu colegio';
+      return 'Colegio';
     case 2:
       return 'Calendario y períodos';
     case 3:

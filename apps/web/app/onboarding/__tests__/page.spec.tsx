@@ -16,13 +16,14 @@ import type {
   ListaPersonas,
   ListaRoles,
   PersonaEmpleado,
+  SedeMen,
   UsuarioListado,
 } from '@eduplatform/types';
 
-const { mockPush } = vi.hoisted(() => ({ mockPush: vi.fn() }));
+const { mockPush, mockReplace } = vi.hoisted(() => ({ mockPush: vi.fn(), mockReplace: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, replace: vi.fn() }),
+  useRouter: () => ({ push: mockPush, replace: mockReplace }),
 }));
 
 vi.mock('@/lib/api', () => {
@@ -64,6 +65,7 @@ import {
   cerrarSesion,
   crearUsuario,
   eliminarSedeOnboarding,
+  finalizarOnboarding,
   getOnboarding,
   guardarColegioOnboarding,
   guardarPasoOnboarding,
@@ -115,6 +117,7 @@ function estado(paso: number): EstadoOnboarding {
       id: 'colegio-1',
       nombre: 'I.E. Demo',
       nombreOficial: 'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL DEMO',
+      rector: 'ANA MARÍA PÉREZ',
       nit: null,
       codigoDane: '105001001234',
       municipio: 'Plato',
@@ -174,6 +177,7 @@ const USUARIO: UsuarioListado = {
   nombres: 'Carlos',
   apellidos: 'Pérez',
   usuario: 'carlos@demo',
+  emailContacto: null,
   tipoDocumento: 'CC',
   numeroDocumento: '1088123456',
   esAdmin: false,
@@ -232,6 +236,8 @@ beforeEach(() => {
   vi.mocked(listarEmpleados).mockResolvedValue(personal([]));
   vi.mocked(listarCursosMatricula).mockResolvedValue([CURSO]);
   vi.mocked(guardarPasoOnboarding).mockResolvedValue(estado(6));
+  // El paso 3 pide las sedes del MEN al abrirse: por defecto, sin sedes.
+  vi.mocked(buscarColegioDane).mockResolvedValue(DANE);
 });
 
 const DANE: ColegioDane = {
@@ -251,6 +257,7 @@ const DANE: ColegioDane = {
   matricula: 3748,
   sedes: 7,
   jornadas: ['MANANA', 'COMPLETA', 'TARDE'],
+  sedesMen: [],
 };
 
 /** Colegio recién creado: todavía no tiene código DANE guardado. */
@@ -275,9 +282,7 @@ describe('Onboarding · paso 1 (identidad)', () => {
     });
     // Primero el éxito del MEN; después un error de validación.
     expect(await screen.findByLabelText('Nombre')).toHaveValue('I.E.T.D. Juana Arias de Benavides');
-    fireEvent.change(screen.getByLabelText('Nombre oficial (documentos)'), {
-      target: { value: '' },
-    });
+    fireEvent.change(screen.getByLabelText('NIT (opcional)'), { target: { value: '123' } });
     await userEvent.click(screen.getByRole('button', { name: /continuar al calendario/i }));
 
     const avisos = [...document.querySelectorAll('.m3-toast-pila .m3-toast')];
@@ -329,10 +334,9 @@ describe('Onboarding · paso 1 (identidad)', () => {
     expect(buscarColegioDane).toHaveBeenCalledWith('147555000295');
     const nombre = await screen.findByLabelText('Nombre');
     expect(nombre).toHaveValue('I.E.T.D. Juana Arias de Benavides');
-    // El nombre completo del MEN se guarda aparte, para los documentos.
-    expect(screen.getByLabelText('Nombre oficial (documentos)')).toHaveValue(
-      'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL JUANA ARIAS DE BENAVIDES',
-    );
+    // El nombre oficial se guarda con lo que trae el MEN, pero no se pide:
+    // el campo ya no existe en el formulario.
+    expect(screen.queryByLabelText('Nombre oficial (documentos)')).toBeNull();
     expect(screen.getByLabelText('Departamento')).toHaveValue('Magdalena');
     expect(screen.getByLabelText('Municipio')).toHaveValue('Plato');
     expect(screen.getByLabelText('Dirección')).toHaveValue(DANE.direccion);
@@ -363,7 +367,6 @@ describe('Onboarding · paso 1 (identidad)', () => {
     // Los datos del código anterior no pueden quedarse: se guardaría un colegio
     // con el nombre de otro.
     expect(screen.getByLabelText('Nombre')).toHaveValue('');
-    expect(screen.getByLabelText('Nombre oficial (documentos)')).toHaveValue('');
     expect(screen.getByLabelText('Municipio')).toHaveValue('');
     expect(screen.getByLabelText('Código DANE')).toHaveValue('999999999999');
   });
@@ -621,52 +624,99 @@ describe('Onboarding · paso 1 (identidad)', () => {
     await waitFor(() => expect(screen.queryByText(/Correo inválido/i)).toBeNull());
   });
 
-  it('guarda el nombre oficial junto al nombre corto', async () => {
+  it('manda el nombre oficial y el rector del MEN aunque no se pidan en el formulario', async () => {
     vi.mocked(getOnboarding).mockResolvedValue(estado(1));
     vi.mocked(guardarColegioOnboarding).mockResolvedValue(estado(3));
     renderPagina();
 
-    fireEvent.change(await screen.findByLabelText('Nombre oficial (documentos)'), {
-      target: { value: 'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL JUANA ARIAS DE BENAVIDES' },
-    });
+    await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /continuar al calendario/i }));
 
     await waitFor(() => expect(guardarColegioOnboarding).toHaveBeenCalledTimes(1));
     expect(guardarColegioOnboarding).toHaveBeenCalledWith(
       expect.objectContaining({
         nombre: 'I.E. Demo',
-        nombreOficial: 'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL JUANA ARIAS DE BENAVIDES',
+        nombreOficial: 'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL DEMO',
+        rector: 'ANA MARÍA PÉREZ',
       }),
     );
   });
 
-  it('no deja continuar con el nombre oficial vacío', async () => {
-    vi.mocked(getOnboarding).mockResolvedValue(estado(1));
+  it('sin nombre oficial no bloquea: el paso 1 solo pide los datos de la UI', async () => {
+    const sinOficial = {
+      ...estado(1),
+      colegio: { ...estado(1).colegio, nombreOficial: null, rector: null },
+    };
+    vi.mocked(getOnboarding).mockResolvedValue(sinOficial);
+    vi.mocked(guardarColegioOnboarding).mockResolvedValue(estado(3));
     renderPagina();
 
-    const oficial = await screen.findByLabelText('Nombre oficial (documentos)');
-    fireEvent.change(oficial, { target: { value: '' } });
+    await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /continuar al calendario/i }));
 
-    expect(await screen.findByText(/Escribe el nombre oficial/i)).toBeInTheDocument();
-    expect(guardarColegioOnboarding).not.toHaveBeenCalled();
+    // Un colegio sin DANE (o de antes) se guarda igual: el nombre oficial y el
+    // rector son un extra que llega del MEN, no un requisito del formulario.
+    await waitFor(() => expect(guardarColegioOnboarding).toHaveBeenCalledTimes(1));
+    expect(guardarColegioOnboarding).toHaveBeenCalledWith(
+      expect.objectContaining({ nombre: 'I.E. Demo', rector: undefined }),
+    );
   });
 
-  it('«Guardar y salir» guarda el paso 1 y sale al dashboard', async () => {
+  it('«Guardar y salir» guarda el paso 1 y cierra la sesión (el panel rebota al asistente)', async () => {
     vi.mocked(getOnboarding).mockResolvedValue(estado(1));
     vi.mocked(guardarColegioOnboarding).mockResolvedValue(estado(1));
     vi.mocked(guardarPasoOnboarding).mockResolvedValue(estado(1));
+    vi.mocked(cerrarSesion).mockResolvedValue({ cerrada: true });
+    renderPagina();
+
+    await screen.findByLabelText('Nombre');
+    await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+    // El botón ya no guarda de una: pide confirmación.
+    await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
+
+    await waitFor(() => expect(guardarColegioOnboarding).toHaveBeenCalledTimes(1));
+    // `GuardiaAcceso` manda de vuelta a /onboarding mientras no esté completado:
+    // por eso «salir» es cerrar la sesión, no ir al panel.
+    await waitFor(() => expect(cerrarSesion).toHaveBeenCalledTimes(1));
+    expect(mockPush).toHaveBeenCalledWith('/login');
+    expect(mockPush).not.toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('«Guardar y salir» pregunta antes de guardar, y «Seguir aquí» no cierra nada', async () => {
+    vi.mocked(getOnboarding).mockResolvedValue(estado(1));
+    vi.mocked(cerrarSesion).mockResolvedValue({ cerrada: true });
     renderPagina();
 
     await screen.findByLabelText('Nombre');
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
 
-    await waitFor(() => expect(guardarColegioOnboarding).toHaveBeenCalledTimes(1));
-    expect(mockPush).toHaveBeenCalledWith('/dashboard');
+    // El diálogo dice qué va a pasar y nada se manda hasta confirmar.
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('¿Seguro que deseas salir?')).toBeInTheDocument();
+    expect(screen.getByText('Se cerrará la sesión.')).toBeInTheDocument();
+    expect(guardarColegioOnboarding).not.toHaveBeenCalled();
+    expect(cerrarSesion).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: /seguir aquí/i }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(guardarColegioOnboarding).not.toHaveBeenCalled();
+    expect(cerrarSesion).not.toHaveBeenCalled();
   });
 
-  it('«Guardar y salir» no sale si el formulario tiene errores', async () => {
+  it('con el onboarding cerrado, /onboarding manda al panel sin pintar el asistente', async () => {
+    vi.mocked(getOnboarding).mockResolvedValue({ ...estado(1), completado: true });
+    renderPagina();
+
+    // `replace`: el asistente no se queda en el historial.
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/dashboard'));
+    expect(mockPush).not.toHaveBeenCalledWith('/dashboard');
+    expect(screen.queryByLabelText('Código DANE')).toBeNull();
+    expect(screen.getByText('Abriendo el panel…')).toBeInTheDocument();
+  });
+
+  it('«Guardar y salir» con errores ofrece cerrar la sesión en vez de atrapar al admin', async () => {
     vi.mocked(getOnboarding).mockResolvedValue(estado(1));
+    vi.mocked(cerrarSesion).mockResolvedValue({ cerrada: true });
     renderPagina();
 
     fireEvent.change(await screen.findByLabelText('Correo del colegio'), {
@@ -674,9 +724,65 @@ describe('Onboarding · paso 1 (identidad)', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
 
+    // El campo queda marcado, pero la salida no se bloquea: se ofrece cerrar sesión.
     expect(await screen.findByText(/Correo inválido/i)).toBeInTheDocument();
-    expect(await screen.findByText(/no se guardó nada/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Paso incompleto, no se guardará y se cerrará la sesión.'),
+    ).toBeInTheDocument();
     expect(guardarColegioOnboarding).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await waitFor(() => expect(cerrarSesion).toHaveBeenCalledTimes(1));
+    expect(mockPush).toHaveBeenCalledWith('/login');
+  });
+
+  it('«Guardar y salir» sin jornadas ni cursos tampoco deja al admin atrapado', async () => {
+    const sinMinimos = {
+      ...estado(1),
+      colegio: { ...estado(1).colegio, jornadasMen: [], cursos: [] },
+    };
+    vi.mocked(getOnboarding).mockResolvedValue(sinMinimos);
+    // El mínimo de 1 jornada y 1 curso lo exige la API: rechaza con 400.
+    vi.mocked(guardarColegioOnboarding).mockRejectedValue(
+      new ApiError(400, 'VALIDATION_ERROR', 'Elige al menos una jornada y un curso.'),
+    );
+    renderPagina();
+
+    await screen.findByLabelText('Nombre');
+    await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
+
+    // La API rechaza el guardado (falta el mínimo): el diálogo de confirmación se
+    // convierte en el aviso de salida sin guardar, sin atrapar al admin.
+    expect(
+      await screen.findByText('Paso incompleto, no se guardará y se cerrará la sesión.'),
+    ).toBeInTheDocument();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('«Seguir aquí» cierra el aviso de salida y deja al admin donde estaba', async () => {
+    const sinMinimos = {
+      ...estado(1),
+      colegio: { ...estado(1).colegio, jornadasMen: [], cursos: [] },
+    };
+    vi.mocked(getOnboarding).mockResolvedValue(sinMinimos);
+    vi.mocked(guardarColegioOnboarding).mockRejectedValue(
+      new ApiError(400, 'VALIDATION_ERROR', 'Elige al menos una jornada y un curso.'),
+    );
+    renderPagina();
+
+    await screen.findByLabelText('Nombre');
+    await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
+    await screen.findByText('Paso incompleto, no se guardará y se cerrará la sesión.');
+    await userEvent.click(screen.getByRole('button', { name: 'Seguir aquí' }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Paso incompleto, no se guardará y se cerrará la sesión.'),
+      ).not.toBeInTheDocument(),
+    );
+    expect(cerrarSesion).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
@@ -830,9 +936,7 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     // Atrás y otra vez adelante: el paso 1 no puede mandar los períodos rotos.
     await userEvent.click(screen.getByRole('button', { name: /paso anterior/i }));
-    expect(
-      await screen.findByRole('heading', { name: 'Tu colegio', level: 1 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Colegio', level: 1 })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /continuar al calendario/i }));
     await waitFor(() => expect(guardarColegioOnboarding).toHaveBeenCalledTimes(1));
@@ -867,19 +971,22 @@ describe('Onboarding · paso 1 (identidad)', () => {
     expect(inicios[0]!.value.startsWith(String(ANIO + 1))).toBe(true);
   });
 
-  it('«Guardar y salir» en el paso 2 guarda la sede', async () => {
+  it('«Guardar y salir» en el paso 3 guarda la sede y cierra la sesión', async () => {
     const datos = estado(3);
     datos.sedes[0]!.jornadas = ['MANANA'];
     vi.mocked(getOnboarding).mockResolvedValue(datos);
     vi.mocked(guardarSedeOnboarding).mockResolvedValue(estado(3));
     vi.mocked(guardarPasoOnboarding).mockResolvedValue(estado(3));
+    vi.mocked(cerrarSesion).mockResolvedValue({ cerrada: true });
     renderPagina();
 
     await screen.findByRole('heading', { name: 'Sedes y jornadas', level: 1 });
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /sí, guardar y salir/i }));
 
     await waitFor(() => expect(guardarSedeOnboarding).toHaveBeenCalledTimes(1));
-    expect(mockPush).toHaveBeenCalledWith('/dashboard');
+    await waitFor(() => expect(cerrarSesion).toHaveBeenCalledTimes(1));
+    expect(mockPush).toHaveBeenCalledWith('/login');
   });
 
   it('rechaza nombre corto, departamento vacío y municipio sin elegir', async () => {
@@ -975,6 +1082,9 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     await screen.findByLabelText('Calendario A');
     await userEvent.click(screen.getByRole('button', { name: /quitar el período 2/i }));
+    // Quitar pide confirmación: aún no se ha ido nada.
+    expect(screen.getByText('¿Seguro que deseas quitar el Período 2?')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /sí, quitar/i }));
 
     expect(screen.getByText('2 de 4 · mínimo dos períodos')).toBeInTheDocument();
     // El tercero pasa a ser el segundo: no quedan huecos en la numeración.
@@ -982,6 +1092,24 @@ describe('Onboarding · paso 1 (identidad)', () => {
     for (const boton of screen.getAllByRole('button', { name: /quitar el período/i })) {
       expect(boton).toBeDisabled();
     }
+  });
+
+  it('«Cancelar» en el diálogo del período lo deja donde estaba', async () => {
+    const datos = estado(2);
+    datos.periodos = [
+      ...datos.periodos,
+      { numero: 3, nombre: 'Período 3', fechaInicio: fecha(7, 10), fechaFin: fecha(9, 30) },
+    ];
+    vi.mocked(getOnboarding).mockResolvedValue(datos);
+    renderPagina();
+
+    await screen.findByLabelText('Calendario A');
+    await userEvent.click(screen.getByRole('button', { name: /quitar el período 3/i }));
+    await userEvent.click(screen.getByRole('button', { name: /cancelar/i }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('Período 3')).toBeInTheDocument();
+    expect(screen.getByText('3 de 4 · mínimo dos períodos')).toBeInTheDocument();
   });
 
   it('no vuelve a buscar si se reescribe el mismo código verificado', async () => {
@@ -1004,7 +1132,10 @@ describe('Onboarding · paso 1 (identidad)', () => {
 
     // Ya no sale en silencio: aparece el aviso y «Seguir aquí» no navega.
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText(/¿Salir sin vincular el colegio\?/)).toBeInTheDocument();
+    expect(screen.getByText('¿Seguro que deseas salir?')).toBeInTheDocument();
+    expect(
+      screen.getByText('Paso incompleto, no se guardará y se cerrará la sesión.'),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /seguir aquí/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
@@ -1018,7 +1149,7 @@ describe('Onboarding · paso 1 (identidad)', () => {
     expect(guardarColegioOnboarding).not.toHaveBeenCalled();
   });
 
-  it('«Guardar y salir» pide la jornada si la sede no tiene', async () => {
+  it('«Guardar y salir» con la sede sin jornada ofrece salir sin guardarla', async () => {
     const datos = estado(3);
     datos.sedes[0]!.jornadas = [];
     vi.mocked(getOnboarding).mockResolvedValue(datos);
@@ -1027,7 +1158,11 @@ describe('Onboarding · paso 1 (identidad)', () => {
     await screen.findByRole('heading', { name: 'Sedes y jornadas', level: 1 });
     await userEvent.click(screen.getByRole('button', { name: /guardar y salir/i }));
 
-    expect(await screen.findByText(/Elige al menos una jornada/i)).toBeInTheDocument();
+    // No se guarda a medias ni se deja al admin atrapado: se ofrece cerrar sesión.
+    expect(
+      await screen.findByText('Paso incompleto, no se guardará y se cerrará la sesión.'),
+    ).toBeInTheDocument();
+    expect(guardarSedeOnboarding).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
   });
 });
@@ -1214,6 +1349,207 @@ describe('Onboarding · paso 3 (varias sedes)', () => {
     await userEvent.click(screen.getByRole('button', { name: '¿Eliminar esta sede?' }));
 
     await waitFor(() => expect(eliminarSedeOnboarding).toHaveBeenCalledWith('sede-2'));
+  });
+
+  const SEDES_MEN: SedeMen[] = [
+    {
+      codigoDaneSede: '147555000295',
+      nombre: 'Juana Arias de Benavides',
+      jornadas: ['MANANA', 'TARDE', 'NOCTURNA'],
+      zona: 'Urbana',
+      departamento: 'Magdalena',
+      municipio: 'Plato',
+      matricula: 1703,
+      esPrincipal: true,
+    },
+    {
+      codigoDaneSede: '147555000040',
+      nombre: 'San José',
+      jornadas: ['MANANA', 'TARDE'],
+      zona: 'Urbana',
+      departamento: 'Magdalena',
+      municipio: 'Plato',
+      matricula: 421,
+      esPrincipal: false,
+    },
+    {
+      codigoDaneSede: '247555001067',
+      nombre: 'Los Pozos',
+      jornadas: ['MANANA'],
+      zona: 'Rural',
+      departamento: 'Magdalena',
+      municipio: 'Sitionuevo',
+      matricula: 47,
+      esPrincipal: false,
+    },
+  ];
+
+  it('si el MEN dice que hay sedes pero no llegan, reintenta y ofrece reintentar', async () => {
+    const datos = estado(3);
+    datos.sedes = [];
+    vi.mocked(getOnboarding).mockResolvedValue(datos);
+    // El establecimiento reporta 7 sedes pero el arreglo llega vacío: la consulta
+    // agregada del portal se cayó (o se pasó de tiempo). Es lo que dejaba el paso
+    // 3 sin propuestas al retomar el asistente.
+    vi.mocked(buscarColegioDane).mockResolvedValue({ ...DANE, sedes: 7, sedesMen: [] });
+
+    renderPagina();
+
+    await screen.findByRole('heading', { name: 'Sedes y jornadas', level: 1 });
+    // Dos intentos automáticos: el del efecto y su reintento.
+    await waitFor(() => expect(buscarColegioDane).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/No pudimos traer las sedes del MEN/)).toBeInTheDocument();
+
+    // «Reintentar» vuelve a pedirlas (y a reintentar una vez más).
+    await userEvent.click(screen.getByRole('button', { name: 'reintentar' }));
+    await waitFor(() => expect(buscarColegioDane).toHaveBeenCalledTimes(4));
+  });
+
+  it('trae las sedes del MEN que faltan, completa la principal y esconde el bloque', async () => {
+    const actual = estado(3);
+    vi.mocked(getOnboarding).mockResolvedValue(actual);
+    vi.mocked(buscarColegioDane).mockResolvedValue({ ...DANE, sedesMen: [...SEDES_MEN] });
+
+    const conPrincipalCompletada: EstadoOnboarding = {
+      ...actual,
+      sedes: [{ ...actual.sedes[0]!, codigoDaneSede: '147555000295' }],
+    };
+    const conTodo: EstadoOnboarding = {
+      ...actual,
+      sedes: [
+        ...conPrincipalCompletada.sedes,
+        {
+          id: 'sede-2',
+          nombre: 'San José',
+          codigoDaneSede: '147555000040',
+          direccion: null,
+          municipio: 'Plato',
+          departamento: 'Magdalena',
+          jornadas: ['MANANA', 'TARDE'],
+        },
+        {
+          id: 'sede-3',
+          nombre: 'Los Pozos',
+          codigoDaneSede: '247555001067',
+          direccion: null,
+          municipio: 'Sitionuevo',
+          departamento: 'Magdalena',
+          jornadas: ['MANANA'],
+        },
+      ],
+    };
+    vi.mocked(guardarSedeOnboarding)
+      .mockResolvedValueOnce(actual) // el formulario abierto
+      .mockResolvedValueOnce(conPrincipalCompletada) // completa la principal
+      .mockResolvedValueOnce(conTodo)
+      .mockResolvedValueOnce(conTodo);
+
+    renderPagina();
+
+    expect(await screen.findByText('El MEN reporta 3 sedes')).toBeInTheDocument();
+    // La «Sede Principal» que ya existe cubre la principal del MEN: faltan 2.
+    await userEvent.click(screen.getByRole('button', { name: 'Traer las 2' }));
+
+    // 1) se guarda «Sede Principal», 2) se le pone su código DANE, 3) y 4) se crean las dos que faltan.
+    await waitFor(() => expect(guardarSedeOnboarding).toHaveBeenCalledTimes(4));
+    expect(guardarSedeOnboarding).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ id: 'sede-1', codigoDaneSede: '147555000295' }),
+    );
+    expect(guardarSedeOnboarding).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nombre: 'San José',
+        codigoDaneSede: '147555000040',
+        municipio: 'Plato',
+        departamento: 'Magdalena',
+      }),
+    );
+    expect(guardarSedeOnboarding).toHaveBeenCalledWith(
+      expect.objectContaining({ nombre: 'Los Pozos', municipio: 'Sitionuevo' }),
+    );
+    // Nunca se crea otra «Juana Arias de Benavides»: la principal es la que ya había.
+    expect(guardarSedeOnboarding).not.toHaveBeenCalledWith(
+      expect.objectContaining({ nombre: 'Juana Arias de Benavides' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText('El MEN reporta 3 sedes')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('con el colegio sin sedes no duplica la principal: la crea una vez y la completa', async () => {
+    // Colegio sin sedes y con las jornadas del MEN ya marcadas en el paso 1: el
+    // formulario propone «Principal» con MANANA y eso es lo que se guarda.
+    const vacio = {
+      ...estado(3),
+      sedes: [],
+      colegio: { ...estado(3).colegio, jornadasMen: ['MANANA' as const] },
+    };
+    vi.mocked(getOnboarding).mockResolvedValue(vacio);
+    vi.mocked(buscarColegioDane).mockResolvedValue({ ...DANE, sedesMen: [...SEDES_MEN] });
+
+    const conPrincipal: EstadoOnboarding = {
+      ...vacio,
+      sedes: [
+        {
+          id: 'sede-1',
+          nombre: 'Principal',
+          codigoDaneSede: null,
+          direccion: 'CALLE 6A CARRERA 15 ESQUINA',
+          municipio: 'Plato',
+          departamento: 'Magdalena',
+          jornadas: ['MANANA'],
+        },
+      ],
+    };
+    const conPrincipalCompletada: EstadoOnboarding = {
+      ...vacio,
+      sedes: [{ ...conPrincipal.sedes[0]!, codigoDaneSede: '147555000295' }],
+    };
+    const conTodo: EstadoOnboarding = {
+      ...vacio,
+      sedes: [
+        ...conPrincipalCompletada.sedes,
+        {
+          id: 'sede-2',
+          nombre: 'San José',
+          codigoDaneSede: '147555000040',
+          direccion: null,
+          municipio: 'Plato',
+          departamento: 'Magdalena',
+          jornadas: ['MANANA', 'TARDE'],
+        },
+        {
+          id: 'sede-3',
+          nombre: 'Los Pozos',
+          codigoDaneSede: '247555001067',
+          direccion: null,
+          municipio: 'Sitionuevo',
+          departamento: 'Magdalena',
+          jornadas: ['MANANA'],
+        },
+      ],
+    };
+    vi.mocked(guardarSedeOnboarding)
+      .mockResolvedValueOnce(conPrincipal) // guarda «Principal» (estaba sin guardar)
+      .mockResolvedValueOnce(conPrincipalCompletada) // la completa con su DANE
+      .mockResolvedValueOnce(conTodo)
+      .mockResolvedValueOnce(conTodo);
+
+    renderPagina();
+
+    expect(await screen.findByText('El MEN reporta 3 sedes')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Traer las 3' }));
+
+    await waitFor(() => expect(guardarSedeOnboarding).toHaveBeenCalledTimes(4));
+    // El bug: antes se contaba «falta» la principal porque aún no estaba guardada
+    // y se creaba una «Juana Arias de Benavides» además de «Principal».
+    expect(guardarSedeOnboarding).not.toHaveBeenCalledWith(
+      expect.objectContaining({ nombre: 'Juana Arias de Benavides' }),
+    );
+    expect(guardarSedeOnboarding).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ id: 'sede-1', codigoDaneSede: '147555000295' }),
+    );
   });
 
   it('con una sola sede, eliminar está deshabilitado', async () => {
@@ -1649,5 +1985,35 @@ describe('Onboarding · bienvenida, cabecera y gestos', () => {
     fireEvent.keyDown(nombre, { key: 'ArrowLeft' });
 
     expect(screen.getByRole('heading', { name: 'Sedes y jornadas', level: 1 })).toBeInTheDocument();
+  });
+});
+
+describe('Onboarding · paso 7 (resumen)', () => {
+  it('«Entrar al dashboard» pregunta antes de cerrar el asistente', async () => {
+    const datos = estado(7);
+    vi.mocked(getOnboarding).mockResolvedValue(datos);
+    // La API devuelve el estado ya cerrado: de ahí sale la redirección.
+    vi.mocked(finalizarOnboarding).mockResolvedValue({
+      completado: true,
+      estado: { ...datos, completado: true },
+    });
+
+    renderPagina();
+
+    await userEvent.click(await screen.findByRole('button', { name: /entrar al dashboard/i }));
+    // Primero pregunta: cerrar el asistente no se deshace desde la interfaz.
+    expect(screen.getByText('¿Seguro que deseas terminar?')).toBeInTheDocument();
+    expect(screen.getByText('Se cerrará el asistente y pasarás al panel.')).toBeInTheDocument();
+    expect(finalizarOnboarding).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: /seguir aquí/i }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(finalizarOnboarding).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: /entrar al dashboard/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /sí, terminar/i }));
+    await waitFor(() => expect(finalizarOnboarding).toHaveBeenCalledTimes(1));
+    // La navegación la hace el efecto de «completado», con `replace`.
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/dashboard'));
   });
 });

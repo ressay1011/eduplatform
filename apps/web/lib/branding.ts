@@ -16,7 +16,17 @@ export interface MarcaGuardada {
   /** Código del colegio: permite refrescar la paleta al arrancar. */
   codigo: string;
   paleta: PaletaColegio;
+  /**
+   * Cuándo se guardó (epoch ms). Sin caducidad, un equipo compartido podía
+   * pintar el primer frame con los colores del colegio ANTERIOR indefinidamente:
+   * el login ya no lleva el código en la URL, así que el primer pintado no tiene
+   * forma de saber de quién son. A los 30 días se descarta y manda el tema base.
+   */
+  vistoEn: number;
 }
+
+/** Caducidad de la paleta guardada (la usa también el script del layout). */
+export const PALETA_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 
@@ -74,7 +84,7 @@ export function guardarPaleta(codigo: string, paleta: PaletaColegio): void {
   try {
     localStorage.setItem(
       CLAVE_BRANDING,
-      JSON.stringify({ codigo, paleta } satisfies MarcaGuardada),
+      JSON.stringify({ codigo, paleta, vistoEn: Date.now() } satisfies MarcaGuardada),
     );
   } catch {
     // Modo privado o cuota llena: el branding se aplica igual, solo que sin
@@ -90,10 +100,16 @@ export function leerPaletaGuardada(): MarcaGuardada | null {
     if (crudo === null) return null;
     const dato = JSON.parse(crudo) as Partial<MarcaGuardada> | null;
     if (dato === null || typeof dato.codigo !== 'string') return null;
+    // Sin marca de tiempo es un guardado del formato viejo: no se pinta, porque
+    // no se puede saber si es de este equipo hoy o de hace meses.
+    if (typeof dato.vistoEn !== 'number' || Date.now() - dato.vistoEn > PALETA_TTL_MS) {
+      localStorage.removeItem(CLAVE_BRANDING);
+      return null;
+    }
     const paleta = dato.paleta;
     if (paleta === undefined || paleta === null) return null;
     if (typeof paleta.claro !== 'object' || typeof paleta.oscuro !== 'object') return null;
-    return { codigo: dato.codigo, paleta };
+    return { codigo: dato.codigo, paleta, vistoEn: dato.vistoEn };
   } catch {
     return null;
   }

@@ -38,6 +38,7 @@ const ANIO = new Date().getFullYear();
 const DATOS = {
   nombre: 'I.E.T.D. Juana Arias de Benavides',
   nombreOficial: 'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL JUANA ARIAS DE BENAVIDES',
+  rector: 'CARLOS ALBERTO GONZALEZ BALLESTAS',
   codigoDane: '147555000295',
   municipio: 'Plato',
   departamento: 'Magdalena',
@@ -57,6 +58,7 @@ function foto(): FotoOnboarding {
       id: 'colegio-1',
       nombre: 'I.E.T.D. Juana Arias de Benavides',
       nombreOficial: 'INSTITUCIÓN EDUCATIVA TÉCNICA DEPARTAMENTAL JUANA ARIAS DE BENAVIDES',
+      rector: 'CARLOS ALBERTO GONZALEZ BALLESTAS',
       nit: null,
       codigoDane: '147555000295',
       municipio: 'Plato',
@@ -126,6 +128,19 @@ describe('OnboardingService · paso 1', () => {
 
     const enviado = repo.guardarColegio.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(enviado['nombreOficial']).toBe(nombreOficial);
+  });
+
+  it('pasa el rector del MEN al repositorio (no viene del formulario)', async () => {
+    const { servicio, repo } = montar();
+    repo.contextoPublico.mockResolvedValue({ codigo: 'juanaArias' });
+
+    await servicio.guardarColegio(ACTOR, {
+      ...DATOS,
+      rector: 'CARLOS ALBERTO GONZALEZ BALLESTAS',
+    });
+
+    const enviado = repo.guardarColegio.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(enviado['rector']).toBe('CARLOS ALBERTO GONZALEZ BALLESTAS');
   });
 
   it('traduce el choque de unique a 409 sin mencionar el dominio como editable', async () => {

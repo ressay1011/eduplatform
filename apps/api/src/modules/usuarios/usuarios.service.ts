@@ -4,15 +4,18 @@
  * Decisiones:
  *  - Solo un admin puede crear/editar a otro admin.
  *  - Nunca se puede desactivar la propia cuenta ni dejar el colegio sin admin.
- *  - El correo debe ser del dominio institucional del colegio (login unificado).
- *  - Al crear o resetear la contraseña se devuelve una temporal UNA sola vez;
- *    en BD solo queda el hash y `debe_cambiar_password = true`.
+ *  - El acceso es con usuario@codigo; el correo de contacto es opcional.
+ *  - Al crear una cuenta se devuelve una temporal UNA sola vez; el reset
+ *    genera un enlace mágico y no una contraseña temporal.
  *  - Toda acción sensible se audita (Ley 1581 / AGENTS.md).
  */
 import { Injectable, Logger } from '@nestjs/common';
 import type { TenantContext } from '@eduplatform/database';
 import {
   ErrorCodes,
+  esParteLocalUsuarioValida,
+  parteLocalDeUsuario,
+  USUARIO_LARGO_MAX,
   type ActualizarUsuarioRequest,
   type CrearUsuarioRequest,
   type EstablecerPermisosRequest,
@@ -31,6 +34,7 @@ import { esViolacionUnica } from '../../shared/pg-errors';
 import { RolesRepository } from '../roles/roles.repository';
 import { LoginAttemptsService } from '../auth/login-attempts.service';
 import { PasswordService } from '../auth/password.service';
+import { EnlacesRecuperacionService } from '../recuperacion/enlaces-recuperacion.service';
 import { UsuariosRepository, type UsuarioRow } from './usuarios.repository';
 
 /** Identidad del actor (usuario del colegio autenticado). */
@@ -46,6 +50,7 @@ export class UsuariosService {
 
   constructor(
     private readonly repo: UsuariosRepository,
+    private readonly enlaces: EnlacesRecuperacionService,
     private readonly roles: RolesRepository,
     private readonly passwords: PasswordService,
     private readonly attempts: LoginAttemptsService,
@@ -64,21 +69,42 @@ export class UsuariosService {
   private async completarUsuario(ctx: TenantContext, usuario: string): Promise<string> {
     const codigo = await this.repo.codigoColegio(ctx);
     if (codigo === null) throw apiError(ErrorCodes.NOT_FOUND, 404, 'Colegio no encontrado');
-    if (!usuario.includes('@')) return `${usuario}@${codigo}`;
+
+    const completo = usuario.includes('@') ? usuario : `${usuario}@${codigo}`;
 
     // El sufijo ES el código del colegio: el login resuelve el colegio por lo
     // que va después de la última `@`, así que cualquier otro valor (un correo,
     // otro colegio) crea una cuenta que nunca podrá entrar: 201 con contraseña
     // temporal y 401 al usarla.
-    const sufijo = usuario.slice(usuario.lastIndexOf('@') + 1);
-    if (sufijo.toLowerCase() !== codigo.toLowerCase()) {
+    if (usuario.includes('@')) {
+      const sufijo = usuario.slice(usuario.lastIndexOf('@') + 1);
+      if (sufijo.toLowerCase() !== codigo.toLowerCase()) {
+        throw apiError(
+          ErrorCodes.VALIDATION_ERROR,
+          400,
+          `El usuario debe terminar en @${codigo}. Escríbelo sin @ para completarlo automáticamente.`,
+        );
+      }
+    }
+
+    // El esquema ya acota la parte local, pero el sufijo se añade aquí: hay
+    // que comprobar el compuesto para no crear una cuenta que el login luego
+    // rechace por longitud.
+    if (!esParteLocalUsuarioValida(parteLocalDeUsuario(completo))) {
       throw apiError(
         ErrorCodes.VALIDATION_ERROR,
         400,
-        `El usuario debe terminar en @${codigo}. Escríbelo sin @ para completarlo automáticamente.`,
+        'La parte del usuario antes de @ debe tener entre 3 y 24 caracteres',
       );
     }
-    return usuario;
+    if (completo.length > USUARIO_LARGO_MAX) {
+      throw apiError(
+        ErrorCodes.VALIDATION_ERROR,
+        400,
+        `El usuario completo no puede superar ${USUARIO_LARGO_MAX} caracteres`,
+      );
+    }
+    return completo;
   }
 
   /** Listado paginado con búsqueda y permisos de cada usuario. */
@@ -131,11 +157,14 @@ export class UsuariosService {
   /** Crea la cuenta con contraseña temporal y permisos iniciales. */
   async crear(actor: ActorUsuarios, dto: CrearUsuarioRequest): Promise<UsuarioCreado> {
     const contexto = this.contexto(actor);
-    if (dto.esAdmin === true && !actor.esAdmin) {
+    // La cuenta del admin es única y la crea la plataforma. El colegio solo
+    // crea usuarios normales; los "pseudoadmins" se hacen con un rol que tenga
+    // todos los permisos, sin tocar `es_admin`.
+    if (dto.esAdmin === true) {
       throw apiError(
         ErrorCodes.FORBIDDEN,
         403,
-        'Solo un administrador del colegio puede crear otra cuenta de administrador',
+        'El administrador del colegio solo se crea desde la plataforma',
       );
     }
 
@@ -173,13 +202,14 @@ export class UsuariosService {
     try {
       creado = await this.repo.crear(contexto, {
         usuario,
+        emailContacto: dto.emailContacto ?? null,
         passwordHash,
         nombres: dto.nombres,
         apellidos: dto.apellidos,
         tipoDocumento: dto.tipoDocumento,
         numeroDocumento: dto.numeroDocumento,
-        esAdmin: dto.esAdmin ?? false,
-        rolId: dto.esAdmin === true ? null : rolId,
+        esAdmin: false,
+        rolId,
         alcance: dto.alcance ?? 'TODAS',
       });
     } catch (err) {
@@ -190,9 +220,7 @@ export class UsuariosService {
     // El rol es la fuente de permisos: se proyectan a `usuarios_permisos`.
     // Si no hay rol (cuenta antigua) se aceptan permisos individuales.
     let permisos: string[];
-    if (dto.esAdmin === true) {
-      permisos = [];
-    } else if (rolId !== null) {
+    if (rolId !== null) {
       await this.roles.sincronizarProyeccion(contexto, rolId, actor.usuarioId);
       permisos = await this.permisosDeUsuario(contexto, creado);
     } else {
@@ -249,6 +277,15 @@ export class UsuariosService {
       );
     }
 
+    // El admin necesita un correo real para recibir enlaces de recuperación.
+    if (actual.esAdmin && dto.emailContacto === null) {
+      throw apiError(
+        ErrorCodes.VALIDATION_ERROR,
+        400,
+        'El administrador debe tener un correo de contacto para recuperar el acceso',
+      );
+    }
+
     if (dto.activo === false) {
       if (actual.id === actor.usuarioId) {
         throw apiError(ErrorCodes.INVALID_INPUT, 400, 'No puedes desactivar tu propia cuenta');
@@ -268,14 +305,27 @@ export class UsuariosService {
         ? undefined
         : await this.completarUsuario(contexto, dto.usuario);
     if (usuarioFinal !== undefined && usuarioFinal !== actual.usuario) {
-      // El identificador es el login: cambiarlo deja fuera al dueño de la
-      // cuenta, así que se reserva al administrador (igual que el rol).
-      if (!actor.esAdmin) {
+      // El identificador es el login. Solo el propio admin puede cambiar SU
+      // parte local; el código del colegio (el sufijo) nunca se toca.
+      if (!actor.esAdmin || actual.id !== actor.usuarioId) {
         throw apiError(
           ErrorCodes.FORBIDDEN,
           403,
-          'Solo un administrador puede cambiar el nombre de usuario',
+          'Solo puedes cambiar tu propio nombre de usuario',
         );
+      }
+      if (dto.passwordActual === undefined) {
+        throw apiError(
+          ErrorCodes.VALIDATION_ERROR,
+          400,
+          'Escribe tu contraseña actual para cambiar el nombre de usuario',
+        );
+      }
+      const hashActual = await this.repo.passwordHashDe(contexto, actual.id);
+      const actualOk =
+        hashActual !== null && (await this.passwords.verify(dto.passwordActual, hashActual));
+      if (!actualOk) {
+        throw apiError(ErrorCodes.INVALID_CREDENTIALS, 401, 'La contraseña actual no es correcta');
       }
       if (await this.repo.existeUsuario(contexto, usuarioFinal, id)) {
         throw apiError(
@@ -316,11 +366,14 @@ export class UsuariosService {
     }
 
     let fila: UsuarioRow | null;
+    const { passwordActual: _passwordActual, ...datosActualizar } = dto;
     try {
       fila = await this.repo.actualizar(
         contexto,
         id,
-        usuarioFinal === undefined ? dto : { ...dto, usuario: usuarioFinal },
+        usuarioFinal === undefined
+          ? datosActualizar
+          : { ...datosActualizar, usuario: usuarioFinal },
       );
     } catch (err) {
       this.rechazarDuplicado(err);
@@ -351,6 +404,21 @@ export class UsuariosService {
       );
     }
 
+    const motivo =
+      usuarioFinal !== undefined && usuarioFinal !== actual.usuario
+        ? 'cambio de usuario del administrador'
+        : 'datos del usuario actualizados';
+    const cambios = Object.fromEntries(
+      Object.entries(datosActualizar).map(([campo, despues]) => [
+        campo,
+        { antes: (actual as unknown as Record<string, unknown>)[campo] ?? null, despues },
+      ]),
+    ) as Record<string, { antes: unknown; despues: unknown }>;
+    if (usuarioFinal !== undefined && usuarioFinal !== actual.usuario) {
+      // El PATCH puede recibir solo la parte local; el log guarda el handle
+      // completo con el código, que es lo que realmente identifica el login.
+      cambios['usuario'] = { antes: actual.usuario, despues: usuarioFinal };
+    }
     await this.audit.registrar({
       accion: 'UPDATE',
       entidad: 'usuarios',
@@ -358,13 +426,8 @@ export class UsuariosService {
       colegioId: actor.colegioId,
       usuarioId: actor.usuarioId,
       metadata: {
-        motivo: 'datos del usuario actualizados',
-        cambios: Object.fromEntries(
-          Object.entries(dto).map(([campo, despues]) => [
-            campo,
-            { antes: (actual as unknown as Record<string, unknown>)[campo] ?? null, despues },
-          ]),
-        ),
+        motivo,
+        cambios,
       },
     });
 
@@ -419,7 +482,7 @@ export class UsuariosService {
     return this.aListado(actual, aplicados);
   }
 
-  /** Genera una nueva contraseña temporal y cierra las sesiones del usuario. */
+  /** Emite un enlace mágico de recuperación; nunca una contraseña temporal. */
   async resetearPassword(actor: ActorUsuarios, id: string): Promise<PasswordRestablecida> {
     const contexto = this.contexto(actor);
     const actual = await this.repo.findPorId(contexto, id);
@@ -448,13 +511,16 @@ export class UsuariosService {
       );
     }
 
-    const passwordTemporal = this.generarPasswordTemporal();
-    const passwordHash = await this.passwords.hash(passwordTemporal);
-    await this.repo.actualizarPasswordTemporal(contexto, id, passwordHash);
-    await this.repo.revocarSesiones(contexto, id);
-    // La BD ya limpia intentos/bloqueo; el contador por identificador vive en
-    // memoria y también hay que soltarlo, o el usuario recibe 423 con la
-    // contraseña recién entregada.
+    const enlace = await this.enlaces.crear({
+      colegioId: actor.colegioId,
+      usuarioId: actual.id,
+      usuario: actual.usuario,
+      emailContacto: actual.emailContacto,
+      revocarSesiones: true,
+      invalidarPassword: true,
+    });
+    // Si el enlace se envía por correo, el usuario entra sin pasar por la cola;
+    // si no hay correo, la UI muestra el enlace para entregarlo manualmente.
     this.attempts.limpiar(actual.usuario);
 
     await this.audit.registrar({
@@ -463,9 +529,12 @@ export class UsuariosService {
       entidadId: id,
       colegioId: actor.colegioId,
       usuarioId: actor.usuarioId,
-      metadata: { motivo: 'contraseña restablecida por admin' },
+      metadata: {
+        motivo: 'enlace mágico de recuperación generado por admin',
+        cambios: { enviado: { antes: null, despues: enlace.enviado } },
+      },
     });
-    return { passwordTemporal };
+    return enlace;
   }
 
   // ------------------------------------------------------------------
@@ -577,6 +646,7 @@ export class UsuariosService {
       nombres: fila.nombres ?? '',
       apellidos: fila.apellidos ?? '',
       usuario: fila.usuario,
+      emailContacto: fila.emailContacto,
       tipoDocumento: fila.tipoDocumento as TipoDocumento,
       numeroDocumento: fila.numeroDocumento ?? '',
       esAdmin: fila.esAdmin,

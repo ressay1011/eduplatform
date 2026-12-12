@@ -6,7 +6,14 @@
  * del log, se registra el error y se continúa (try/catch deliberado).
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { auditLog, withTenant, type Database, type TenantContext } from '@eduplatform/database';
+import { and, eq } from 'drizzle-orm';
+import {
+  auditLog,
+  usuarios,
+  withTenant,
+  type Database,
+  type TenantContext,
+} from '@eduplatform/database';
 import { DATABASE } from './database.module';
 
 export type AuditAction =
@@ -29,8 +36,6 @@ export interface AuditEntry {
   colegioId?: string;
   usuarioId?: string;
   metadata?: {
-    ip?: string;
-    userAgent?: string;
     motivo?: string;
     cambios?: Record<string, { antes: unknown; despues: unknown }>;
   };
@@ -40,22 +45,18 @@ export interface AuditEntry {
  *  política RLS que aplica es la de platform_admin cuando no hay colegio). */
 const SIN_COLEGIO = '00000000-0000-0000-0000-000000000000';
 
-/** Tope de tamaño de la metadata (un UA o un diff gigante infla el WAL). */
-const MAX_USER_AGENT = 256;
+/** Tope de tamaño de la metadata (un diff gigante infla el WAL). */
 const MAX_METADATA_JSON = 2048;
 
 /**
- * Recorta la metadata antes de escribirla (S11 del informe): el `userAgent` lo
- * manda el cliente y los diffs de permisos pueden ser enormes.
+ * Recorta la metadata antes de escribirla (S11 del informe): los diffs de
+ * permisos pueden ser enormes. R6: ya no se recogen IP ni user-agent.
  */
 function metadataAcotada(
   metadata: NonNullable<AuditEntry['metadata']> | undefined,
 ): NonNullable<AuditEntry['metadata']> | null {
   if (metadata === undefined) return null;
   const acotada: NonNullable<AuditEntry['metadata']> = { ...metadata };
-  if (acotada.userAgent !== undefined && acotada.userAgent.length > MAX_USER_AGENT) {
-    acotada.userAgent = `${acotada.userAgent.slice(0, MAX_USER_AGENT)}…`;
-  }
   if (JSON.stringify(acotada).length > MAX_METADATA_JSON) {
     // El diff no cabe: se conserva el motivo y se marca el recorte.
     return { ...acotada, cambios: { truncado: { antes: null, despues: true } } };
@@ -77,9 +78,30 @@ export class AuditService {
         ...(entry.usuarioId !== undefined ? { userId: entry.usuarioId } : {}),
       };
       await withTenant(this.db, ctx, async (tx) => {
+        // Snapshot del actor: si mañana cambia el nombre de usuario, las
+        // entradas anteriores conservan quién hizo el cambio en ese momento.
+        let actorUsuario: string | null = null;
+        let actorNombre: string | null = null;
+        if (entry.usuarioId !== undefined && entry.colegioId !== undefined) {
+          const [actor] = await tx
+            .select({
+              usuario: usuarios.usuario,
+              nombres: usuarios.nombres,
+              apellidos: usuarios.apellidos,
+            })
+            .from(usuarios)
+            .where(and(eq(usuarios.id, entry.usuarioId), eq(usuarios.colegioId, entry.colegioId)))
+            .limit(1);
+          if (actor !== undefined) {
+            actorUsuario = actor.usuario;
+            actorNombre = [actor.nombres, actor.apellidos].filter(Boolean).join(' ').trim() || null;
+          }
+        }
         await tx.insert(auditLog).values({
           colegioId: entry.colegioId ?? null,
           usuarioId: entry.usuarioId ?? null,
+          actorUsuario,
+          actorNombre,
           accion: entry.accion,
           entidad: entry.entidad,
           entidadId: entry.entidadId ?? null,

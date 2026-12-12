@@ -10,7 +10,7 @@
 import { Injectable } from '@nestjs/common';
 import type { PaletaColegio } from '@eduplatform/types';
 import type { TenantContext } from '@eduplatform/database';
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import {
   colegios,
   permisos,
@@ -20,6 +20,7 @@ import {
   usuariosPermisos,
 } from '@eduplatform/database';
 import { BaseRepository } from '../../shared/base.repository';
+import { platformTenantContext } from '../../shared/platform-context';
 
 /** Fila de la vista `colegios_publico` (solo branding/estado). */
 export interface ColegioPublicoRow {
@@ -47,6 +48,7 @@ export interface SesionAuthRow {
   expiraEn: Date;
   revocadaEn: Date | null;
   ultimaActividadEn: Date;
+  recordar: boolean;
 }
 
 /** Usuario de colegio con los campos que el auth necesita (incluye hash). */
@@ -54,6 +56,7 @@ export interface UsuarioAuthRow {
   id: string;
   colegioId: string;
   usuario: string;
+  emailContacto: string | null;
   passwordHash: string;
   nombres: string | null;
   apellidos: string | null;
@@ -81,6 +84,7 @@ export interface UsuarioContextoRow {
   id: string;
   colegioId: string;
   usuario: string;
+  emailContacto: string | null;
   nombres: string | null;
   apellidos: string | null;
   esAdmin: boolean;
@@ -98,17 +102,21 @@ export interface ContextoDeSesion {
 /** Usuario de plataforma con los campos que el auth necesita (incluye hash). */
 export interface PlataformaUsuarioRow {
   id: string;
+  usuario: string;
   email: string;
   nombreCompleto: string;
   rol: string;
   activo: boolean;
+  debeCambiarPassword: boolean;
   passwordHash: string;
+  fotoUrl: string | null;
 }
 
 const USUARIO_COLUMNS = {
   id: usuarios.id,
   colegioId: usuarios.colegioId,
   usuario: usuarios.usuario,
+  emailContacto: usuarios.emailContacto,
   passwordHash: usuarios.passwordHash,
   nombres: usuarios.nombres,
   apellidos: usuarios.apellidos,
@@ -136,6 +144,7 @@ const USUARIO_CONTEXTO_COLUMNS = {
   id: usuarios.id,
   colegioId: usuarios.colegioId,
   usuario: usuarios.usuario,
+  emailContacto: usuarios.emailContacto,
   nombres: usuarios.nombres,
   apellidos: usuarios.apellidos,
   esAdmin: usuarios.esAdmin,
@@ -145,11 +154,14 @@ const USUARIO_CONTEXTO_COLUMNS = {
 
 const PLATAFORMA_COLUMNS = {
   id: plataformaUsuarios.id,
+  usuario: plataformaUsuarios.usuario,
   email: plataformaUsuarios.email,
   nombreCompleto: plataformaUsuarios.nombreCompleto,
   rol: plataformaUsuarios.rol,
   activo: plataformaUsuarios.activo,
+  debeCambiarPassword: plataformaUsuarios.debeCambiarPassword,
   passwordHash: plataformaUsuarios.passwordHash,
+  fotoUrl: plataformaUsuarios.fotoUrl,
 } as const;
 
 @Injectable()
@@ -199,7 +211,7 @@ export class AuthRepository extends BaseRepository {
   /** Sesión por hash de token (validación de la cookie). */
   async findSesionAuth(tokenHash: string): Promise<SesionAuthRow | null> {
     const filas = await this.db.execute(
-      sql`SELECT id, colegio_id, usuario_id, plataforma_usuario_id, expira_en, revocada_en, ultima_actividad_en
+      sql`SELECT id, colegio_id, usuario_id, plataforma_usuario_id, expira_en, revocada_en, ultima_actividad_en, recordar
           FROM sesiones_auth WHERE token_hash = ${tokenHash} LIMIT 1`,
     );
     const fila = filas[0];
@@ -212,29 +224,13 @@ export class AuthRepository extends BaseRepository {
       expiraEn: aFecha(fila['expira_en']),
       revocadaEn: nullableFecha(fila['revocada_en']),
       ultimaActividadEn: aFecha(fila['ultima_actividad_en']),
+      recordar: fila['recordar'] === true,
     };
   }
 
   // ------------------------------------------------------------------
   // Usuarios de colegio (tenant)
   // ------------------------------------------------------------------
-
-  /** Usuario por identificador dentro del colegio, sin distinguir la caja. */
-  async findUsuarioPorUsuario(ctx: TenantContext, usuario: string): Promise<UsuarioAuthRow | null> {
-    return this.withTenant(ctx, async (tx) => {
-      const filas = await tx
-        .select(USUARIO_COLUMNS)
-        .from(usuarios)
-        .where(
-          and(
-            eq(usuarios.colegioId, ctx.colegioId),
-            sql`lower(${usuarios.usuario}) = ${usuario.trim().toLowerCase()}`,
-          ),
-        )
-        .limit(1);
-      return filas[0] ?? null;
-    });
-  }
 
   /** Usuario por id dentro del colegio. */
   async findUsuarioPorId(ctx: TenantContext, usuarioId: string): Promise<UsuarioAuthRow | null> {
@@ -248,20 +244,28 @@ export class AuthRepository extends BaseRepository {
     });
   }
 
-  /** Colegio de la sesión (policy self: id = app.current_tenant). */
-  async findColegioPorId(ctx: TenantContext): Promise<ColegioAuthRow | null> {
+  /** Usuario + colegio en una sola transacción (camino de login). */
+  async findUsuarioYColegio(
+    ctx: TenantContext,
+    usuario: string,
+  ): Promise<{ usuario: UsuarioAuthRow; colegio: ColegioAuthRow } | null> {
     return this.withTenant(ctx, async (tx) => {
       const filas = await tx
-        .select(COLEGIO_COLUMNS)
-        .from(colegios)
-        .where(eq(colegios.id, ctx.colegioId))
+        .select({ usuario: USUARIO_COLUMNS, colegio: COLEGIO_COLUMNS })
+        .from(usuarios)
+        .innerJoin(colegios, eq(colegios.id, usuarios.colegioId))
+        .where(
+          and(
+            eq(usuarios.colegioId, ctx.colegioId),
+            sql`lower(${usuarios.usuario}) = ${usuario.trim().toLowerCase()}`,
+          ),
+        )
         .limit(1);
       return filas[0] ?? null;
     });
   }
 
-  /**
-   * Usuario + colegio + permisos en **una** consulta y **una** transacción.
+  /** Usuario + colegio + permisos en **una** consulta y **una** transacción.
    * Antes eran tres `withTenant` seguidos (12 viajes a la base solo para
    * resolver quién eres, en cada petición autenticada).
    *
@@ -332,15 +336,14 @@ export class AuthRepository extends BaseRepository {
     });
   }
 
-  /** Crea la sesión de un usuario de colegio. */
+  /** Crea la sesión de un usuario de colegio (sin IP/UA: R6). */
   async crearSesionUsuario(
     ctx: TenantContext,
     data: {
       usuarioId: string;
       tokenHash: string;
       expiraEn: Date;
-      ip?: string;
-      userAgent?: string;
+      recordar: boolean;
     },
   ): Promise<void> {
     await this.withTenant(ctx, async (tx) => {
@@ -349,8 +352,7 @@ export class AuthRepository extends BaseRepository {
         usuarioId: data.usuarioId,
         tokenHash: data.tokenHash,
         expiraEn: data.expiraEn,
-        ipOrigen: data.ip ?? null,
-        userAgent: data.userAgent ?? null,
+        recordar: data.recordar,
       });
     });
   }
@@ -365,6 +367,16 @@ export class AuthRepository extends BaseRepository {
     });
   }
 
+  /** Igual que `touchSesion`, pero para una sesión de plataforma (sin colegio). */
+  async touchSesionPlataforma(ctx: TenantContext, sesionId: string): Promise<void> {
+    await this.withTenant(ctx, async (tx) => {
+      await tx
+        .update(sesiones)
+        .set({ ultimaActividadEn: new Date() })
+        .where(and(eq(sesiones.id, sesionId), isNull(sesiones.colegioId)));
+    });
+  }
+
   /** Revoca una sesión de colegio (logout). */
   async revocarSesionColegio(ctx: TenantContext, sesionId: string): Promise<void> {
     await this.withTenant(ctx, async (tx) => {
@@ -375,13 +387,23 @@ export class AuthRepository extends BaseRepository {
     });
   }
 
-  /** Revoca todas las sesiones activas de un usuario (excepto la actual). */
-  async revocarSesionesDeUsuario(
+  /**
+   * Cambia la contraseña y revoca las demás sesiones en la misma transacción.
+   * Si la revocación falla, el cambio de contraseña también se revierte: una
+   * sesión robada no puede sobrevivir a un cambio de clave.
+   */
+  async actualizarPassword(
     ctx: TenantContext,
     usuarioId: string,
+    passwordHash: string,
     exceptoSesionId?: string,
   ): Promise<void> {
     await this.withTenant(ctx, async (tx) => {
+      await tx
+        .update(usuarios)
+        .set({ passwordHash, debeCambiarPassword: false, updatedAt: new Date() })
+        .where(and(eq(usuarios.colegioId, ctx.colegioId), eq(usuarios.id, usuarioId)));
+
       await tx
         .update(sesiones)
         .set({ revocadaEn: new Date() })
@@ -396,33 +418,19 @@ export class AuthRepository extends BaseRepository {
     });
   }
 
-  /** Actualiza la contraseña y limpia el flag de primer login. */
-  async actualizarPassword(
-    ctx: TenantContext,
-    usuarioId: string,
-    passwordHash: string,
-  ): Promise<void> {
-    await this.withTenant(ctx, async (tx) => {
-      await tx
-        .update(usuarios)
-        .set({ passwordHash, debeCambiarPassword: false, updatedAt: new Date() })
-        .where(and(eq(usuarios.colegioId, ctx.colegioId), eq(usuarios.id, usuarioId)));
-    });
-  }
-
   // ------------------------------------------------------------------
   // Nivel plataforma (cross-tenant — contexto con isPlatformAdmin)
   // ------------------------------------------------------------------
 
-  async findPlataformaUsuarioPorEmail(
+  async findPlataformaUsuarioPorUsuario(
     ctx: TenantContext,
-    email: string,
+    usuario: string,
   ): Promise<PlataformaUsuarioRow | null> {
     return this.withTenant(ctx, async (tx) => {
       const filas = await tx
         .select(PLATAFORMA_COLUMNS)
         .from(plataformaUsuarios)
-        .where(eq(plataformaUsuarios.email, email.toLowerCase()))
+        .where(sql`lower(${plataformaUsuarios.usuario}) = ${usuario.trim().toLowerCase()}`)
         .limit(1);
       return filas[0] ?? null;
     });
@@ -442,15 +450,42 @@ export class AuthRepository extends BaseRepository {
     });
   }
 
-  /** Crea la sesión de un usuario de plataforma (colegio_id NULL). */
+  /**
+   * Cambia la contraseña de plataforma y revoca las demás sesiones en la misma
+   * transacción. La sesión actual se conserva para no expulsar al operador.
+   */
+  async actualizarPasswordPlataforma(
+    ctx: TenantContext,
+    plataformaUsuarioId: string,
+    passwordHash: string,
+    exceptoSesionId?: string,
+  ): Promise<void> {
+    await this.withTenant(ctx, async (tx) => {
+      await tx
+        .update(plataformaUsuarios)
+        .set({ passwordHash, debeCambiarPassword: false, updatedAt: new Date() })
+        .where(eq(plataformaUsuarios.id, plataformaUsuarioId));
+
+      await tx
+        .update(sesiones)
+        .set({ revocadaEn: new Date() })
+        .where(
+          and(
+            eq(sesiones.plataformaUsuarioId, plataformaUsuarioId),
+            isNull(sesiones.revocadaEn),
+            ...(exceptoSesionId !== undefined ? [ne(sesiones.id, exceptoSesionId)] : []),
+          ),
+        );
+    });
+  }
+
+  /** Crea la sesión de un usuario de plataforma (colegio_id NULL; sin IP/UA: R6). */
   async crearSesionPlataforma(
     ctx: TenantContext,
     data: {
       plataformaUsuarioId: string;
       tokenHash: string;
       expiraEn: Date;
-      ip?: string;
-      userAgent?: string;
     },
   ): Promise<void> {
     await this.withTenant(ctx, async (tx) => {
@@ -459,8 +494,6 @@ export class AuthRepository extends BaseRepository {
         plataformaUsuarioId: data.plataformaUsuarioId,
         tokenHash: data.tokenHash,
         expiraEn: data.expiraEn,
-        ipOrigen: data.ip ?? null,
-        userAgent: data.userAgent ?? null,
       });
     });
   }
@@ -472,6 +505,26 @@ export class AuthRepository extends BaseRepository {
         .update(sesiones)
         .set({ revocadaEn: new Date() })
         .where(and(eq(sesiones.id, sesionId), isNull(sesiones.colegioId)));
+    });
+  }
+
+  /**
+   * Borra sesiones que ya no pueden validar: expiradas hace más de `antes` o
+   * revocadas hace más de `antes`. Se ejecuta con contexto de plataforma porque
+   * la tabla es global; no devuelve datos de usuario.
+   */
+  async limpiarSesionesAntiguas(antes: Date): Promise<number> {
+    return this.withTenant(platformTenantContext(), async (tx) => {
+      const filas = await tx
+        .delete(sesiones)
+        .where(
+          or(
+            lt(sesiones.expiraEn, antes),
+            and(isNotNull(sesiones.revocadaEn), lt(sesiones.revocadaEn, antes)),
+          ),
+        )
+        .returning({ id: sesiones.id });
+      return filas.length;
     });
   }
 }

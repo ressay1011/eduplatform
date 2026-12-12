@@ -9,6 +9,7 @@ import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-option
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { CSRF_HEADER } from '@eduplatform/types';
 import { env } from './config/env';
 import { ApiExceptionFilter } from './shared/api-exception.filter';
 import { origenPermitido, origenesPermitidos } from './shared/cors';
@@ -39,7 +40,10 @@ export function configureApp(app: INestApplication): void {
     set(clave: string, valor: unknown): void;
   }
   const expressApp: ExpressApp = app.getHttpAdapter().getInstance();
-  expressApp.set('trust proxy', 1);
+  // No confiar en X-Forwarded-For por defecto: en local/test la cabecera la
+  // controla el cliente y movería req.ip (throttle y auditoría). En Render se
+  // activa con TRUST_PROXY=1 cuando el edge añade la IP real.
+  expressApp.set('trust proxy', env.TRUST_PROXY);
 
   // CORS con credenciales — necesario para las cookies del auth en el navegador.
   // Acepta orígenes exactos o con comodín de una etiqueta (previews de Vercel).
@@ -50,6 +54,7 @@ export function configureApp(app: INestApplication): void {
       callback(null, origen === undefined || origenPermitido(origen, permitidos));
     },
     credentials: true,
+    allowedHeaders: ['Content-Type', CSRF_HEADER],
   };
   app.enableCors(cors);
 

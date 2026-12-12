@@ -56,6 +56,7 @@ WITH mapa(rol, codigo) AS (VALUES
   ('Secretaría', 'matriculas.administrar'),
   ('Secretaría', 'documentos.generar'),
   ('Secretaría', 'documentos.ver_historial'),
+  ('Secretaría', 'documentos.anular'),
   ('Secretaría', 'horarios.ver')
 )
 INSERT INTO roles_permisos (colegio_id, rol_id, permiso_id)

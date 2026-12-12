@@ -9,6 +9,7 @@ export * from './colegios';
 export * from './permisos';
 export * from './roles';
 export * from './usuarios';
+export * from './recuperacion';
 export * from './sesiones';
 export * from './estudiantes';
 export * from './estructura';

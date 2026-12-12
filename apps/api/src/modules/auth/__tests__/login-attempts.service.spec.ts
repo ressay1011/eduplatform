@@ -43,4 +43,15 @@ describe('LoginAttemptsService', () => {
     expect(servicio.estaBloqueado(correo)).toBe(true);
     expect(BLOQUEO_MINUTOS).toBeGreaterThan(0);
   });
+
+  it('respeta el tope duro del mapa aunque todas las entradas sean recientes', () => {
+    const servicio = new LoginAttemptsService();
+    for (let i = 0; i < LoginAttemptsService.MAX_ENTRADAS + 25; i += 1) {
+      servicio.registrarFallo(`fantasma-${i}@colegio.test`);
+    }
+
+    // SAFETY: acceso de solo lectura al estado privado para verificar el tope.
+    const mapa = Reflect.get(servicio, 'intentos') as Map<string, unknown>;
+    expect(mapa.size).toBeLessThanOrEqual(LoginAttemptsService.MAX_ENTRADAS);
+  });
 });

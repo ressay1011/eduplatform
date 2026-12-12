@@ -11,7 +11,7 @@
  * los esquemas de `onboarding.ts` sin arrastrar la librería de validación.
  */
 
-export const ZONA_COLEGIO = 'America/Bogota';
+const ZONA_COLEGIO = 'America/Bogota';
 
 /**
  * Fecha de hoy en ISO corto (`AAAA-MM-DD`).

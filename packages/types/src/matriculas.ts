@@ -18,18 +18,17 @@ const FECHA_ISO = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha debe ser AAA
 
 /** Estados de la matrícula (espejo del enum de BD / SIMAT). */
 export const ESTADOS_MATRICULA = ['INSCRITO', 'MATRICULADO', 'ANULADO', 'RETIRADO'] as const;
-export const EstadoMatriculaSchema = z.enum(ESTADOS_MATRICULA);
 export type EstadoMatricula = (typeof ESTADOS_MATRICULA)[number];
 
 /** Condiciones de ingreso del estudiante al curso. */
-export const CONDICIONES_MATRICULA = [
+const CONDICIONES_MATRICULA = [
   CondicionMatricula.NUEVO,
   CondicionMatricula.ANTIGUO,
   CondicionMatricula.REPITENTE,
   CondicionMatricula.REINGRESO,
   CondicionMatricula.TRASLADADO,
 ] as const;
-export const CondicionMatriculaSchema = z.enum(CONDICIONES_MATRICULA);
+const CondicionMatriculaSchema = z.enum(CONDICIONES_MATRICULA);
 
 /** Curso (grupo) resoluble del año lectivo vigente. */
 export interface CursoMatricula {
@@ -64,7 +63,7 @@ export type CrearMatriculaDatos = z.output<typeof CrearMatriculaSchema>;
  * cuenta que ya existe. `fechaNacimiento` solo se exige cuando el estudiante
  * todavía no tiene ficha en `estudiantes`.
  */
-export const FilaMatriculaSchema = z.object({
+const FilaMatriculaSchema = z.object({
   documento: z.string().trim().min(4, 'Documento inválido').max(20),
   nombres: z.string().trim().max(120).optional(),
   apellidos: z.string().trim().max(120).optional(),
@@ -94,7 +93,7 @@ export const ImportarMatriculasSchema = z.object({
 });
 export type ImportarMatriculasRequest = z.input<typeof ImportarMatriculasSchema>;
 
-export interface ErrorImportacionMatricula {
+interface ErrorImportacionMatricula {
   /** Posición 1-based dentro del arreglo `filas` enviado. */
   fila: number;
   motivo: string;
@@ -116,7 +115,7 @@ export const ListarMatriculasQuerySchema = z.object({
 export type ListarMatriculasQuery = z.output<typeof ListarMatriculasQuerySchema>;
 
 /** Matrícula tal como la entrega la API (con el estudiante y su curso). */
-export interface MatriculaListado {
+interface MatriculaListado {
   id: string;
   estudianteId: string;
   nombres: string;

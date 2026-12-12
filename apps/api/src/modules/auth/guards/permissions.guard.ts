@@ -1,14 +1,22 @@
 /**
- * PermissionsGuard (GLOBAL) — valida los permisos exigidos con
- * @RequirePermission (ADR-003). Pasan siempre: `es_admin = true` y los
- * usuarios de plataforma (nivel SaaS, cross-tenant). Cuando se deniega,
- * se audita PERMISSION_DENIED antes de responder 403.
+ * PermissionsGuard (GLOBAL) — autorización por permisos (ADR-003) y frontera
+ * entre los dos niveles de sesión.
+ *
+ * Reglas:
+ *  - Ruta `@Plataforma()`: solo sesión de plataforma; una de colegio recibe 403.
+ *  - Sesión de plataforma: solo pasa por `@Plataforma()` o `@CualquierSesion()`
+ *    (auth/me, logout, cambiar-password). En cualquier otra ruta, 403 — así el
+ *    sexto módulo de tenant no queda abierto por olvidar su `actor()`.
+ *  - Sesión de colegio: `es_admin` pasa siempre; el resto, permiso a permiso.
  */
 import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ErrorCodes } from '@eduplatform/types';
 import { apiError } from '../../../shared/api-error';
 import { AuditService } from '../../../shared/audit.service';
+import { ANY_SESSION_KEY } from '../decorators/any-session.decorator';
+import { IS_PLATFORM_ROUTE } from '../decorators/platform-route.decorator';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { REQUIRE_PERMISSION_KEY } from '../decorators/require-permission.decorator';
 import type { AuthenticatedRequest } from '../auth.types';
 
@@ -20,19 +28,50 @@ export class PermissionsGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const requeridos =
-      this.reflector.getAllAndOverride<string[]>(REQUIRE_PERMISSION_KEY, [
-        context.getHandler(),
-        context.getClass(),
-      ]) ?? [];
-    if (requeridos.length === 0) return true;
+    const objetivos = [context.getHandler(), context.getClass()];
+    // Una ruta pública no pasa por la frontera de sesiones ni por permisos:
+    // el login y el contexto de colegio deben seguir funcionando aunque el
+    // navegador conserve una cookie de plataforma (p. ej. al volver atrás y
+    // entrar con otro tipo de usuario). AuthGuard ya adjuntó `req.auth` si la
+    // cookie era válida, pero no debe bloquear aquí.
+    const esPublico = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, objetivos) ?? false;
+    if (esPublico) return true;
+
+    const esRutaPlataforma =
+      this.reflector.getAllAndOverride<boolean>(IS_PLATFORM_ROUTE, objetivos) ?? false;
+    const cualquierSesion =
+      this.reflector.getAllAndOverride<boolean>(ANY_SESSION_KEY, objetivos) ?? false;
 
     const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const auth = req.auth;
+
+    if (esRutaPlataforma) {
+      if (auth === undefined) {
+        throw apiError(ErrorCodes.UNAUTHORIZED, 401, 'Sesión requerida');
+      }
+      if (auth.tipo !== 'plataforma') {
+        throw apiError(ErrorCodes.FORBIDDEN, 403, 'Ruta exclusiva del nivel plataforma');
+      }
+      return true;
+    }
+
+    // El nivel plataforma no entra a rutas de colegio ni por accidente.
+    if (auth?.tipo === 'plataforma' && !cualquierSesion) {
+      throw apiError(
+        ErrorCodes.FORBIDDEN,
+        403,
+        'Las sesiones de plataforma solo acceden a las rutas de la plataforma',
+      );
+    }
+
+    const requeridos =
+      this.reflector.getAllAndOverride<string[]>(REQUIRE_PERMISSION_KEY, objetivos) ?? [];
+    if (requeridos.length === 0) return true;
+
     if (auth === undefined) {
       throw apiError(ErrorCodes.UNAUTHORIZED, 401, 'Sesión requerida');
     }
-    if (auth.tipo === 'plataforma') return true;
+    if (auth.tipo === 'plataforma') return true; // ruta @CualquierSesion con permiso: no ocurre hoy
     if (auth.esAdmin) return true;
 
     const faltantes = requeridos.filter((permiso) => !auth.permisos.includes(permiso));

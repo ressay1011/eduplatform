@@ -1,6 +1,6 @@
 -- =============================================================================
 -- 0002_seed_permisos.sql — catálogo de permisos del MVP (ADR-003).
--- 36 permisos con formato `modulo.accion`. Idempotente (ON CONFLICT DO NOTHING).
+-- 37 permisos con formato `modulo.accion`. Idempotente (ON CONFLICT DO NOTHING).
 -- El admin del colegio los ASIGNA (usuarios_permisos); nunca los crea.
 -- =============================================================================
 
@@ -43,6 +43,7 @@ INSERT INTO permisos (codigo, nombre, descripcion, modulo, accion) VALUES
   ('documentos.generar',           'Generar certificados',       'Generar certificados individuales',                           'documentos', 'generar'),
   ('documentos.generar_masivo',    'Generación masiva',          'Generación masiva de documentos (boletines por grupo)',       'documentos', 'generar_masivo'),
   ('documentos.ver_historial',     'Ver historial',              'Ver el historial de certificados emitidos',                   'documentos', 'ver'),
+  ('documentos.anular',            'Anular certificados',        'Anular un certificado emitido (irreversible)',                'documentos', 'anular'),
   -- asistencia
   ('asistencia.registrar',         'Registrar asistencia',       'Registrar la asistencia diaria (si el módulo está activo)',   'asistencia', 'crear'),
   ('asistencia.ver',               'Ver asistencia',             'Ver reportes de asistencia',                                  'asistencia', 'ver'),
