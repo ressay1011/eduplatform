@@ -390,7 +390,10 @@ const INICIOS_HUERFANOS = new Set(['DE', 'DEL']);
  * nombre del establecimiento.
  */
 function sinSufijoDeSede(nombre: string): string {
-  const partes = nombre.split(/\s+[-–]\s+/);
+  // Los espacios se normalizan antes de partir: `\s+[-–]\s+` es cuadrático en
+  // una cadena con muchos espacios (CodeQL js/polynomial-redos) y así el
+  // patrón queda sin cuantificadores.
+  const partes = nombre.replace(/\s+/g, ' ').split(/ [-–] /);
   if (partes.length < 2) return nombre;
   const ultima = partes[partes.length - 1] ?? '';
   const tokens = tokenizar(ultima);
