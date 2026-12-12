@@ -1022,6 +1022,7 @@ export default function PlataformaPage() {
   const [perfilAbierto, setPerfilAbierto] = useState(false);
   const [passwordAbierto, setPasswordAbierto] = useState(false);
   const [bannerBajaVisible, setBannerBajaVisible] = useState(true);
+  const [solicitudesAbiertas, setSolicitudesAbiertas] = useState(false);
 
   useEffect(() => {
     document.title = 'Colegios · Plataforma · EduPlatform';
@@ -1081,6 +1082,9 @@ export default function PlataformaPage() {
   }, [queryClient]);
 
   const colegios = useMemo(() => data?.colegios ?? [], [data]);
+  const solicitudes = recuperaciones.data ?? [];
+  const primeraSolicitud = solicitudes[0];
+  const colegiosConSolicitud = new Set(solicitudes.map((solicitud) => solicitud.colegioId)).size;
 
   const conteos = useMemo(() => {
     return {
@@ -1363,29 +1367,54 @@ export default function PlataformaPage() {
           </div>
         ) : null}
 
-        {recuperaciones.data !== undefined && recuperaciones.data.length > 0 ? (
-          <section className="plat-recuperaciones" aria-labelledby="plat-recuperaciones-titulo">
-            <div className="plat-recuperaciones-head">
-              <div>
-                <p className="plat-section-label">Recuperación de acceso</p>
-                <h2 id="plat-recuperaciones-titulo">
-                  {recuperaciones.data.length === 1
-                    ? '1 administrador pidió restablecer su contraseña'
-                    : `${recuperaciones.data.length} administradores pidieron restablecer su contraseña`}
+        {primeraSolicitud !== undefined ? (
+          <section className="plat-solicitudes" aria-labelledby="plat-solicitudes-titulo">
+            <div className="plat-solicitudes-line">
+              <span className="plat-solicitudes-icon" aria-hidden="true">
+                <span className="material-symbols-outlined">notification_important</span>
+              </span>
+              <div className="plat-solicitudes-copy">
+                <h2 id="plat-solicitudes-titulo">
+                  {plural(solicitudes.length, 'solicitud de acceso', 'solicitudes de acceso')}
                 </h2>
-                <p>
-                  Son solicitudes que el colegio no puede atender porque el admin es quien perdió el
-                  acceso. La contraseña temporal se muestra una sola vez.
-                </p>
+                <span>
+                  {solicitudes.length === 1
+                    ? `${primeraSolicitud.nombres.trim() || primeraSolicitud.usuario} · ${primeraSolicitud.colegioNombre}`
+                    : `${plural(solicitudes.length, 'administrador', 'administradores')} de ${plural(colegiosConSolicitud, 'colegio', 'colegios')}`}
+                </span>
               </div>
+              <button
+                type="button"
+                className="plat-btn text small plat-solicitudes-toggle"
+                aria-controls="plat-solicitudes-detalle"
+                aria-expanded={solicitudesAbiertas}
+                aria-label={
+                  solicitudesAbiertas
+                    ? 'Ocultar solicitudes de acceso'
+                    : 'Revisar solicitudes de acceso'
+                }
+                onClick={() => setSolicitudesAbiertas((abiertas) => !abiertas)}
+              >
+                Revisar
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  {solicitudesAbiertas ? 'expand_less' : 'expand_more'}
+                </span>
+              </button>
             </div>
-            <div className="plat-recuperaciones-lista">
-              {recuperaciones.data.map((solicitud) => (
-                <div className="plat-recuperacion-row" key={solicitud.id}>
-                  <div>
-                    <strong>
-                      {solicitud.nombres || solicitud.usuario} {solicitud.apellidos}
-                    </strong>
+            <div
+              className="plat-solicitudes-detalle"
+              id="plat-solicitudes-detalle"
+              role="list"
+              aria-label="Solicitudes de acceso pendientes"
+              hidden={!solicitudesAbiertas}
+            >
+              {solicitudes.map((solicitud) => (
+                <div className="plat-solicitud-row" role="listitem" key={solicitud.id}>
+                  <span className="plat-solicitud-avatar" aria-hidden="true">
+                    {inicialesVisible(solicitud)}
+                  </span>
+                  <div className="plat-solicitud-copy">
+                    <strong>{nombreVisible(solicitud)}</strong>
                     <span>
                       {solicitud.usuario} · {solicitud.colegioNombre} ({solicitud.colegioCodigo})
                     </span>
@@ -1396,6 +1425,7 @@ export default function PlataformaPage() {
                   <button
                     type="button"
                     className="plat-btn filled small"
+                    aria-label={`Restablecer acceso de ${nombreVisible(solicitud)}`}
                     onClick={() => void restablecerRecuperacion(solicitud)}
                   >
                     <span className="material-symbols-outlined" aria-hidden="true">
@@ -1649,6 +1679,12 @@ export default function PlataformaPage() {
                                     <button
                                       type="button"
                                       className="plat-btn small"
+                                      disabled={!colegio.admin.bloqueado}
+                                      title={
+                                        !colegio.admin.bloqueado
+                                          ? 'La cuenta del admin no está bloqueada'
+                                          : undefined
+                                      }
                                       onClick={() => void desbloquear(colegio)}
                                     >
                                       <span

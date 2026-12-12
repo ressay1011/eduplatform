@@ -90,6 +90,7 @@ function aAdmin(fila: FilaColegioAdmin): AdminColegioPlataforma | null {
     apellidos: fila.adminApellidos ?? '',
     emailContacto: fila.adminEmailContacto,
     activo: fila.adminActivo === true,
+    bloqueado: fila.adminBloqueadoHasta !== null && fila.adminBloqueadoHasta.getTime() > Date.now(),
     debeCambiarPassword: fila.adminDebeCambiarPassword === true,
     ultimoAcceso: fila.adminUltimoAcceso?.toISOString() ?? null,
   };
@@ -195,6 +196,7 @@ export class PlataformaService {
         apellidos: admin.apellidos ?? '',
         emailContacto: admin.emailContacto,
         activo: true,
+        bloqueado: false,
         debeCambiarPassword: true,
         ultimoAcceso: null,
       },

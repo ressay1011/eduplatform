@@ -384,9 +384,23 @@ describe('Plataforma (e2e)', () => {
       .send({ usuario: identificador, password: 'Incorrecta999!' });
     expect(bloqueado.status).toBe(423);
 
+    const leerAdmin = async (): Promise<{ bloqueado: boolean }> => {
+      const lista = await agentPlat.get('/api/plataforma/colegios');
+      expect(lista.status).toBe(200);
+      const fila: { admin: { bloqueado: boolean } | null } | undefined =
+        lista.body.data.colegios.find((colegio: { id: string }) => colegio.id === colegioId);
+      if (fila === undefined || fila.admin === null) {
+        throw new Error('El colegio de prueba no tiene admin');
+      }
+      return fila.admin;
+    };
+
+    expect((await leerAdmin()).bloqueado).toBe(true);
+
     const r = await agentPlat.post(`/api/plataforma/colegios/${colegioId}/admin/desbloquear`);
     expect(r.status).toBe(200);
     expect(r.body.data).toEqual({ usuario: identificador, desbloqueado: true });
+    expect((await leerAdmin()).bloqueado).toBe(false);
 
     expect(intentos.estaBloqueado(identificador)).toBe(false);
 

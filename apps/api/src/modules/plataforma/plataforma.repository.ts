@@ -35,6 +35,7 @@ export interface FilaColegioAdmin {
   adminActivo: boolean | null;
   adminDebeCambiarPassword: boolean | null;
   adminUltimoAcceso: Date | null;
+  adminBloqueadoHasta: Date | null;
 }
 
 /** Tablas que se entregan en una exportación. `sesiones` queda fuera: son
@@ -117,6 +118,7 @@ export class PlataformaRepository {
           adminActivo: usuarios.activo,
           adminDebeCambiarPassword: usuarios.debeCambiarPassword,
           adminUltimoAcceso: usuarios.ultimoAcceso,
+          adminBloqueadoHasta: usuarios.bloqueadoHasta,
         })
         .from(colegios)
         .leftJoin(

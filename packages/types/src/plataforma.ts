@@ -36,6 +36,8 @@ export interface AdminColegioPlataforma {
   apellidos: string;
   emailContacto: string | null;
   activo: boolean;
+  /** `true` si `bloqueado_hasta` sigue vigente; la consola deshabilita Desbloquear. */
+  bloqueado: boolean;
   debeCambiarPassword: boolean;
   ultimoAcceso: string | null;
 }

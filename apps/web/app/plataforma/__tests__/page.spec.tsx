@@ -9,17 +9,26 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ColegioPlataforma, MeResponse } from '@eduplatform/types';
+import type {
+  ColegioPlataforma,
+  MeResponse,
+  SolicitudRecuperacionAdminPlataforma,
+} from '@eduplatform/types';
 import { bannerBajaRevisado } from '@/lib/plataforma-banner';
 
-const { mockListar, mockActualizarPerfil, mockCambiarPassword, mockDesbloquear } = vi.hoisted(
-  () => ({
-    mockListar: vi.fn(),
-    mockActualizarPerfil: vi.fn(),
-    mockCambiarPassword: vi.fn(),
-    mockDesbloquear: vi.fn(),
-  }),
-);
+const {
+  mockListar,
+  mockActualizarPerfil,
+  mockCambiarPassword,
+  mockDesbloquear,
+  mockRecuperaciones,
+} = vi.hoisted(() => ({
+  mockListar: vi.fn(),
+  mockActualizarPerfil: vi.fn(),
+  mockCambiarPassword: vi.fn(),
+  mockDesbloquear: vi.fn(),
+  mockRecuperaciones: vi.fn(),
+}));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -50,6 +59,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   return {
     ...actual,
     listarColegiosPlataforma: mockListar,
+    listarRecuperacionesAdminPlataforma: mockRecuperaciones,
     actualizarPerfilPlataforma: mockActualizarPerfil,
     cambiarPassword: mockCambiarPassword,
     desbloquearAdminPlataforma: mockDesbloquear,
@@ -72,6 +82,7 @@ function renderizar() {
 describe('PlataformaPage — perfil', () => {
   beforeEach(() => {
     mockListar.mockReset().mockResolvedValue({ colegios: [] });
+    mockRecuperaciones.mockReset().mockResolvedValue([]);
     mockActualizarPerfil.mockReset();
     mockCambiarPassword.mockReset();
   });
@@ -160,6 +171,81 @@ describe('PlataformaPage — perfil', () => {
   });
 });
 
+describe('PlataformaPage — solicitudes de acceso', () => {
+  const solicitud: SolicitudRecuperacionAdminPlataforma = {
+    id: 'r-1',
+    colegioId: 'c-2',
+    colegioNombre: 'Colegio UI Temporal',
+    colegioCodigo: 'ui-79619100',
+    usuarioId: 'a-2',
+    usuario: 'admin@ui-79619100',
+    nombres: 'Admin UI',
+    apellidos: 'Temporal',
+    emailContacto: null,
+    creadaEn: '2026-11-24T16:05:00.000Z',
+  };
+
+  beforeEach(() => {
+    mockListar.mockReset().mockResolvedValue({ colegios: [] });
+    mockRecuperaciones.mockReset().mockResolvedValue([]);
+  });
+
+  it('muestra el aviso mínimo y despliega el detalle al revisar', async () => {
+    mockRecuperaciones.mockResolvedValue([solicitud]);
+    renderizar();
+
+    const revisar = await screen.findByRole('button', { name: 'Revisar solicitudes de acceso' });
+    expect(screen.getByRole('heading', { name: '1 solicitud de acceso' })).toBeInTheDocument();
+    expect(screen.getByText('1 solicitud de acceso')).toBeInTheDocument();
+    expect(screen.getByText(/Admin UI · Colegio UI Temporal/)).toBeInTheDocument();
+    expect(revisar).toHaveAttribute('aria-expanded', 'false');
+    expect(revisar).toHaveAttribute('aria-controls', 'plat-solicitudes-detalle');
+    expect(
+      screen.queryByRole('list', { name: 'Solicitudes de acceso pendientes' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Restablecer acceso de Admin UI Temporal' }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(revisar);
+
+    expect(revisar).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Ocultar solicitudes de acceso' })).toBe(revisar);
+    expect(
+      screen.getByRole('list', { name: 'Solicitudes de acceso pendientes' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Restablecer acceso de Admin UI Temporal' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Solicitada el/)).toBeInTheDocument();
+    expect(screen.queryByText(/El enlace se muestra/)).not.toBeInTheDocument();
+  });
+
+  it('resume varias solicitudes sin listar sus nombres en el aviso', async () => {
+    mockRecuperaciones.mockResolvedValue([
+      solicitud,
+      {
+        ...solicitud,
+        id: 'r-2',
+        colegioId: 'c-3',
+        colegioNombre: 'I.E. Santa Elena',
+        colegioCodigo: 'santa-elena',
+        usuarioId: 'a-3',
+        usuario: 'admin@santa-elena',
+        nombres: 'Ana',
+        apellidos: 'Pérez',
+      },
+    ]);
+    renderizar();
+
+    expect(await screen.findByText('2 solicitudes de acceso')).toBeInTheDocument();
+    expect(screen.getByText('2 administradores de 2 colegios')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar solicitudes de acceso' }));
+    expect(screen.getAllByRole('button', { name: /^Restablecer acceso de / })).toHaveLength(2);
+  });
+});
+
 describe('PlataformaPage — tabla operativa', () => {
   const admin = {
     id: 'a-1',
@@ -168,6 +254,7 @@ describe('PlataformaPage — tabla operativa', () => {
     apellidos: 'Juana Arias',
     emailContacto: null,
     activo: true,
+    bloqueado: true,
     debeCambiarPassword: false,
     ultimoAcceso: '2026-11-25T13:00:00.000Z',
   };
@@ -205,6 +292,7 @@ describe('PlataformaPage — tabla operativa', () => {
   beforeEach(() => {
     sessionStorage.clear();
     mockListar.mockReset().mockResolvedValue({ colegios: [activo, baja] });
+    mockRecuperaciones.mockReset().mockResolvedValue([]);
     mockActualizarPerfil.mockReset();
     mockCambiarPassword.mockReset();
     mockDesbloquear.mockReset();
@@ -225,6 +313,7 @@ describe('PlataformaPage — tabla operativa', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Reset clave' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Desbloquear' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Desbloquear' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Dar de baja' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Quitar admin' })).not.toBeInTheDocument();
 
@@ -237,6 +326,23 @@ describe('PlataformaPage — tabla operativa', () => {
     expect(
       screen.getByRole('button', { name: 'Ocultar acciones de I.E.T.D. Juana Arias' }),
     ).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('deshabilita Desbloquear cuando el admin no está bloqueado', async () => {
+    mockListar.mockResolvedValue({
+      colegios: [{ ...activo, admin: { ...admin, bloqueado: false } }],
+    });
+    renderizar();
+    await screen.findByText('I.E.T.D. Juana Arias');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Mostrar acciones de I.E.T.D. Juana Arias' }),
+    );
+
+    const desbloquear = screen.getByRole('button', { name: 'Desbloquear' });
+    expect(desbloquear).toBeDisabled();
+    expect(desbloquear).toHaveAttribute('title', 'La cuenta del admin no está bloqueada');
+    expect(mockDesbloquear).not.toHaveBeenCalled();
   });
 
   it('desbloquea al admin desde las acciones de la fila', async () => {
